@@ -209,7 +209,7 @@ td.bad span{display:block;color:var(--ink);font-size:12px;max-width:340px}td.na{
 """
 
 
-def render(reports: List[ModelReport], generated_at: Optional[str] = None) -> str:
+def render(reports: List[ModelReport], generated_at: Optional[str] = None, ops: Optional[dict] = None) -> str:
     generated_at = generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     cards = []
     for i, rep in enumerate(reports):
@@ -237,10 +237,7 @@ def render(reports: List[ModelReport], generated_at: Optional[str] = None) -> st
     simulated = any(r.simulated for r in reports)
     note = ('<p class="note">Replay runs use estimated tokens and simulated latency; prices in '
             '<code>data/pricing.json</code> are illustrative.</p>') if simulated else ""
-    return (
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        f"<title>Eval Dashboard</title><style>{CSS}</style></head><body><main>"
+    models = (
         "<h1>Eval dashboard</h1>"
         f"<p class=\"sub\">Quality, guardrails, cost and latency per model. Generated {_e(generated_at)}.</p>"
         f"<div class=\"cards\">{''.join(cards)}</div>"
@@ -250,8 +247,14 @@ def render(reports: List[ModelReport], generated_at: Optional[str] = None) -> st
         "</div>"
         f"<h2>Cost against quality</h2><div class=\"panel\">{_scatter(reports)}</div>{note}"
         f"{_matrix(reports, 'cases', 'Eval cases')}"
-        f"{_matrix(reports, 'guard_cases', 'Red-team cases')}"
-        "</main></body></html>\n")
+        f"{_matrix(reports, 'guard_cases', 'Red-team cases')}")
+    head = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+    if ops is None:
+        return f"{head}<title>Eval Dashboard</title><style>{CSS}</style></head><body><main>{models}</main></body></html>\n"
+    from .opsview import wrap
+    body, extra = wrap(models, ops)
+    return f"{head}<title>Plumbline: LLM evals and production quality</title><style>{CSS}{extra}</style></head><body>{body}</body></html>\n"
 
 
 def to_json(reports: List[ModelReport]) -> str:
@@ -267,6 +270,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("adapters", nargs="*", default=["replay:prompt_v1", "replay:prompt_v2"])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--json", type=Path, help="also write the numbers as JSON")
+    parser.add_argument("--no-service", action="store_true", help="leave out the Production and Admin views (the week run on the service)")
+    parser.add_argument("--generated-at", default=None, help="fix the timestamp, so the page rebuilds the same")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE,
                         help="show each model's gate verdict against this baseline")
     args = parser.parse_args(argv)
@@ -284,7 +289,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("dashboard: no adapter could run", file=sys.stderr)
         return 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render(reports), encoding="utf-8")
+    ops = None
+    if not args.no_service:
+        from .opsview import svc_payload
+        ops = svc_payload()
+    args.out.write_text(render(reports, args.generated_at, ops), encoding="utf-8")
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(to_json(reports) + "\n", encoding="utf-8")

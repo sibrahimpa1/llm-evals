@@ -11,10 +11,11 @@ license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "fastapi>=0.110,<0.130", "httpx>=0.27"]
+service = ["fastapi>=0.110,<0.130", "uvicorn>=0.29,<0.40"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.setuptools]
-packages = ["evalkit"]
+packages = ["evalkit", "evalkit.platform"]

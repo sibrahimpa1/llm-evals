@@ -23,7 +23,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
-      - run: pytest -q
+      - name: Tests (scorers, guardrails, judge, gate, dashboard, service, API)
+        run: pytest -q
       - name: Offline eval demo
         run: python -m evalkit.demo
       - name: Offline model comparison with run log
@@ -40,8 +41,12 @@ jobs:
           if GITHUB_STEP_SUMMARY= python -m evalkit.gate replay:prompt_v2 > /dev/null; then
             echo "prompt_v2 should fail the gate"; exit 1
           fi
-      - name: Build the eval dashboard
-        run: python -m evalkit.dashboard --out runs/dashboard.html --json runs/dashboard.json
+      - name: Build the eval dashboard (with the week run on the service), twice, and check it rebuilds the same
+        run: |
+          python -m evalkit.dashboard --out runs/dashboard.html --json runs/dashboard.json --generated-at "2026-12-12 07:00 UTC"
+          cp runs/dashboard.html /tmp/d.html
+          python -m evalkit.dashboard --out runs/dashboard.html --generated-at "2026-12-12 07:00 UTC" > /dev/null
+          diff -q /tmp/d.html runs/dashboard.html
       - name: Attach the dashboard to the run
         if: matrix.python == '3.12'
         uses: actions/upload-artifact@v4

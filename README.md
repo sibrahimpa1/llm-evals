@@ -1,4 +1,4 @@
-# llm-evals: eval and guardrail harness for an AI feature
+# Plumbline: LLM evals, guardrails and production quality for an AI feature
 
 Live demo: https://sibrahimpa1.github.io/llm-evals/ (the eval dashboard on the two recorded prompt versions)
 
@@ -123,6 +123,34 @@ The page is one file with inline CSS and SVG and no JavaScript, so it opens offl
 |---|---|
 | ![Dashboard in dark mode](docs/screenshots/dashboard-dark.png) | ![Dashboard on a narrow screen](docs/screenshots/dashboard-narrow.png) |
 
+## The service
+
+The harness answers "is this prompt change safe?". The service also watches what happens once it is live (`evalkit/service.py`, FastAPI in `evalkit/api.py`, SQLite through `evalkit/platform`). The live page has a Production and an Admin view next to the model comparison.
+
+- **The gate on every pull request.** GitHub calls the service when a pull request changes the prompt. The head commit is the idempotency key, so a redelivered webhook runs nothing twice. The gate posts a commit status and one comment, and a GitHub timeout retries without a second comment.
+- **Baseline changes need the AI lead.** Accepting a worse result means rewriting the baseline. Only the AI lead can do it, and never over a guardrail regression: a new injection or PII leak is fixed, not accepted.
+- **Production answers checked every morning.** A job scores yesterday's answers with the checks that need no answer key: format, grounding against the help center as it was when the answer was given, and PII. Help-center edits arrive by webhook and are kept with their time, so an alert names the edit that broke the answers. An alert closes itself after a clean day.
+- **Production failures become eval cases.** Each failure creates one candidate case per question and reason. The support lead writes what the answer should say, the AI lead accepts it, and the gate uses it from then on. A figure the help center no longer gives becomes a forbidden phrase in that case.
+- **Roles and audit.** AI lead, engineer, support lead and admin. Every action and every refusal is written to a hash-chained audit log. Jobs, errors (retry or drop), settings and structured JSON logs are in the admin view and the API.
+- **Adapters.** GitHub, Claude, the help center, the production conversation log and Slack are interfaces with a mock (for the demo, tests and failure drills) and a live client that reads its credentials from the environment.
+
+The demo week (`demo_run`): on Mon 7 Dec a pull request with a much shorter prompt fails the gate on eval and guardrail cases. GitHub times out once and the job retries. The engineer is refused accepting it as the baseline, and so is the AI lead, because guardrails regressed. On Wed 9 Dec at 14:00 support publishes a help-center edit: refunds now take 3 to 5 business days. The next morning the job finds refund answers still quoting 5 to 7 days, because the prompt's worked example says so. It opens an alert naming the edit and creates two candidate cases. Support writes the expected answer and the AI lead accepts both. A pull request that updates the example passes the gate on the new eval set and goes live at 11:30. A clean Friday closes the alert.
+
+```bash
+docker compose up --build                      # the API on http://localhost:8013, data in ./var
+curl -H "X-User: maya" localhost:8013/api/alerts
+```
+
+| Endpoint | Who |
+|---|---|
+| `GET /api/gates`, `/api/samples`, `/api/alerts`, `/api/candidates`, `/api/cases` | everyone |
+| `POST /api/webhooks/github`, `/api/webhooks/deploy`, `/api/webhooks/help-center` | GitHub, the deploy pipeline, the help center (signed) |
+| `POST /api/gates/{pr}/{sha}/rerun` | engineer, AI lead |
+| `POST /api/gates/{pr}/{sha}/accept`, `/api/candidates/{id}/accept` | AI lead |
+| `POST /api/candidates/{id}/confirm` | support lead, AI lead |
+| `POST /api/errors/{job}/retry`, `/drop`, `PUT /api/settings/{key}` | admin |
+| `GET /api/jobs`, `/api/errors`, `/api/audit`, `/api/logs`, `/api/health` | everyone (health needs no user) |
+
 ## Design choices
 
 - **Code checks first, a model judge second.** Format, grounding and accuracy are plain code: free, fast and the same every run, which a CI gate needs. The LLM judge covers what code cannot (tone, helpfulness) and is only trusted after calibration against hand labels.
@@ -140,6 +168,7 @@ The page is one file with inline CSS and SVG and no JavaScript, so it opens offl
 3. Guardrails: prompt-injection and red-team cases, PII-leak and refusal checks, an LLM judge calibrated against hand-labelled cases (done)
 4. Regression gate: a committed baseline that fails the pull request when quality drops (done)
 5. Dashboard comparing quality, cost and latency per model, with screenshots (done)
+6. The service: the gate as jobs on pull requests, baseline changes by the AI lead only, production answers checked every morning, production failures turned into eval cases, roles and audit (done)
 
 Next ideas: send runs to Langfuse, track the dashboard over time from the run log, and add a third model.
 

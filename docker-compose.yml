@@ -1,0 +1,8 @@
+services:
+  plumbline:
+    build: .
+    ports: ["8013:8000"]
+    env_file: [.env]
+    environment:
+      PLUMBLINE_DB: /app/var/service.db
+    volumes: ["./var:/app/var"]
