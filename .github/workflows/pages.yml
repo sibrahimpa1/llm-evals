@@ -1,4 +1,4 @@
-name: Deploy dashboard
+name: Deploy demo
 
 on:
   push:
@@ -24,8 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e .
-      # the offline dashboard on the two recorded prompts, the same page CI builds
-      - run: mkdir -p site && python -m evalkit.dashboard --out site/index.html --json site/dashboard.json
+      - run: python -m evalkit.page --out site/index.html
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: site

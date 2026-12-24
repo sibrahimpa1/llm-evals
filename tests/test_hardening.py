@@ -255,7 +255,7 @@ def test_every_endpoint_but_the_probes_and_sign_in_needs_a_signed_in_user():
     c, _ = client(secret="a", deploy_secret="b", help_center_secret="c")
     for route in c.app.routes:
         path = route.path.format(**{p: "1" for p in ("pr", "sha", "cid", "day", "job_id", "what", "k", "candidate", "action")})
-        if path in ("/api/health", "/api/ready", "/api/session"):
+        if path in ("/", "/api/health", "/api/ready", "/api/session"):
             continue
         for method in route.methods - {"HEAD"}:
             r = c.request(method, path, json={}, headers={"X-User": "maya"})

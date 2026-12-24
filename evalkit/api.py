@@ -34,6 +34,7 @@ from dataclasses import asdict
 
 try:
     from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
+    from fastapi.responses import HTMLResponse
 except ImportError:  # pragma: no cover
     FastAPI = None
 
@@ -41,6 +42,7 @@ from .platform.auth import Forbidden
 from .platform.session import COOKIE, AuthError, Sessions, TooMany, parse_tokens
 from .platform.store import Conflict
 from .platform.web import Harden
+from .page import render_page
 from .payload import live_payload
 from .service import USERS, Service
 from .workspace import Workspace
@@ -212,9 +214,15 @@ def make_app(svc, secret=None, sessions=None, deploy_secret=None, help_center_se
         return {"key": k, "value": svc.s.setting(k)}
 
     # ---------------------------------------------------------------- the workbench
+    page, csp = render_page()
+
+    @app.get("/")
+    def index():
+        return HTMLResponse(page, headers={"content-security-policy": csp, "cache-control": "no-cache"})
+
     @app.get("/api/workspace")
     def workspace(user: str = Caller):
-        return live_payload(svc, desk, user)
+        return {**live_payload(svc, desk, user), "switch": sessions.demo}
 
     @app.get("/api/workspace/decisions/{candidate}")
     def decision(candidate: str, _user: str = Caller):

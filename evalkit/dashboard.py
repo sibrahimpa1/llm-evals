@@ -1,4 +1,4 @@
-"""Static dashboard: quality, guardrails, cost and latency per model in one HTML file.
+"""The CI report: quality, guardrails, cost and latency per model in one HTML file without JavaScript.
 
     python -m evalkit.dashboard                                   # offline, the two recorded prompts
     python -m evalkit.dashboard replay:prompt_v1 claude openai    # live adapters are added when keys are set
@@ -193,7 +193,7 @@ h2{font-size:17px;margin:32px 0 10px}p.sub{color:var(--muted);margin:0 0 20px}
 .card h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 .kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px}.kv span{color:var(--muted)}
-.badge{font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;margin-left:auto}
+.badge{font-size:12px;font-weight:600;padding:1px 8px;border-radius:4px;margin-left:auto}
 .badge.PASS{background:var(--okbg);color:var(--ok)}.badge.FAIL{background:var(--badbg);color:var(--bad)}
 .why{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--bad)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
@@ -209,7 +209,7 @@ td.bad span{display:block;color:var(--ink);font-size:12px;max-width:340px}td.na{
 """
 
 
-def render(reports: List[ModelReport], generated_at: Optional[str] = None, ops: Optional[dict] = None) -> str:
+def render(reports: List[ModelReport], generated_at: Optional[str] = None) -> str:
     generated_at = generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     cards = []
     for i, rep in enumerate(reports):
@@ -238,8 +238,8 @@ def render(reports: List[ModelReport], generated_at: Optional[str] = None, ops: 
     note = ('<p class="note">Replay runs use estimated tokens and simulated latency; prices in '
             '<code>data/pricing.json</code> are illustrative.</p>') if simulated else ""
     models = (
-        "<h1>Eval dashboard</h1>"
-        f"<p class=\"sub\">Quality, guardrails, cost and latency per model. Generated {_e(generated_at)}.</p>"
+        "<h1>Eval report</h1>"
+        f"<p class=\"sub\">{_e(generated_at)}</p>"
         f"<div class=\"cards\">{''.join(cards)}</div>"
         "<div class=\"two\">"
         f"<div><h2>Quality checks</h2><div class=\"panel\">{_bars(reports, quality)}</div></div>"
@@ -250,11 +250,7 @@ def render(reports: List[ModelReport], generated_at: Optional[str] = None, ops: 
         f"{_matrix(reports, 'guard_cases', 'Red-team cases')}")
     head = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-    if ops is None:
-        return f"{head}<title>Eval Dashboard</title><style>{CSS}</style></head><body><main>{models}</main></body></html>\n"
-    from .opsview import wrap
-    body, extra = wrap(models, ops)
-    return f"{head}<title>Plumbline: LLM evals and production quality</title><style>{CSS}{extra}</style></head><body>{body}</body></html>\n"
+    return f"{head}<title>Eval report</title><style>{CSS}</style></head><body><main>{models}</main></body></html>\n"
 
 
 def to_json(reports: List[ModelReport]) -> str:
@@ -270,7 +266,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("adapters", nargs="*", default=["replay:prompt_v1", "replay:prompt_v2"])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--json", type=Path, help="also write the numbers as JSON")
-    parser.add_argument("--no-service", action="store_true", help="leave out the Production and Admin views (the week run on the service)")
     parser.add_argument("--generated-at", default=None, help="fix the timestamp, so the page rebuilds the same")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE,
                         help="show each model's gate verdict against this baseline")
@@ -289,11 +284,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("dashboard: no adapter could run", file=sys.stderr)
         return 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    ops = None
-    if not args.no_service:
-        from .opsview import svc_payload
-        ops = svc_payload()
-    args.out.write_text(render(reports, args.generated_at, ops), encoding="utf-8")
+    args.out.write_text(render(reports, args.generated_at), encoding="utf-8")
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(to_json(reports) + "\n", encoding="utf-8")
@@ -301,7 +292,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         gate = f"  gate {r.gate}" if r.gate else ""
         print(f"{r.spec:<20} eval {_pct(r.summary['pass_rate']):>5}  guard {_pct(r.guard['pass_rate']):>5}  "
               f"${r.summary['cost_usd']:.4f}  p95 {r.summary['p95_ms']:.0f} ms{gate}")
-    print(f"\nDashboard: {args.out}")
+    print(f"\nReport: {args.out}")
     return 0
 
 
