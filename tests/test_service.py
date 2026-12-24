@@ -120,8 +120,9 @@ def test_api():
     pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
     from evalkit.api import make_app
+    from evalkit.platform.session import Sessions
     svc, _, until = fresh()
-    c = TestClient(make_app(svc, secret="s3"))
+    c = TestClient(make_app(svc, secret="s3", sessions=Sessions(demo=True)))
     body = json.dumps({"pr": 90, "sha": "a1b2c3d", "prompt": "prompt_v2", "title": "x"}).encode()
     assert c.post("/api/webhooks/github", content=body, headers={"X-Hub-Signature-256": "sha256=no"}).status_code == 401
     sig = "sha256=" + hmac.new(b"s3", body, hashlib.sha256).hexdigest()

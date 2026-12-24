@@ -1,8 +1,22 @@
+# A local demo: only this machine can reach it, and the page lets you switch people.
+# For anything else set PLUMBLINE_DEMO=0 and PLUMBLINE_TOKENS (see .env.example).
 services:
   plumbline:
     build: .
-    ports: ["8013:8000"]
-    env_file: [.env]
+    ports: ["127.0.0.1:8013:8000"]
     environment:
-      PLUMBLINE_DB: /app/var/service.db
-    volumes: ["./var:/app/var"]
+      PLUMBLINE_DEMO: ${PLUMBLINE_DEMO:-1}
+      PLUMBLINE_TOKENS: ${PLUMBLINE_TOKENS:-}
+      PLUMBLINE_SESSION_KEY: ${PLUMBLINE_SESSION_KEY:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      DEPLOY_WEBHOOK_SECRET: ${DEPLOY_WEBHOOK_SECRET:-}
+      HELP_CENTER_WEBHOOK_SECRET: ${HELP_CENTER_WEBHOOK_SECRET:-}
+    volumes: ["plumbline:/app/var"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    restart: unless-stopped
+volumes:
+  plumbline:

@@ -11,6 +11,7 @@ import json
 import math
 import os
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,11 +42,43 @@ def estimate_tokens(text: str) -> int:
     return max(1, math.ceil(len(text) / 4))
 
 
-def http_post_json(url: str, headers: Dict[str, str], body: dict, timeout: float = 60.0) -> dict:
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib would replay the API key header to whatever host a redirect names."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+RETRY_STATUS = (408, 429, 500, 502, 503, 504, 529)
+MAX_RESPONSE = 4 * 1024 * 1024
+
+
+def _retry_after(exc: urllib.error.HTTPError, attempt: int) -> float:
+    try:
+        wait = float(exc.headers.get("retry-after", ""))
+    except (TypeError, ValueError):
+        wait = 0.0
+    return min(20.0, max(wait, 0.0) or 0.5 * 2 ** attempt)
+
+
+def http_post_json(url: str, headers: Dict[str, str], body: dict, timeout: float = 60.0, attempts: int = 3,
+                   sleep: Callable[[float], None] = time.sleep) -> dict:
+    """POST with a timeout, a few retries on overload, no redirects and a cap on the reply size."""
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={**headers, "content-type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed https endpoints)
-        return json.loads(resp.read().decode("utf-8"))
+    for attempt in range(attempts):
+        try:
+            with _OPENER.open(req, timeout=timeout) as resp:  # noqa: S310 (fixed https endpoints)
+                raw = resp.read(MAX_RESPONSE + 1)
+            if len(raw) > MAX_RESPONSE:
+                raise ValueError("the reply is too large")
+            return json.loads(raw.decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code not in RETRY_STATUS or attempt == attempts - 1:
+                raise
+            sleep(_retry_after(exc, attempt))
+    raise RuntimeError("unreachable")
 
 
 class ReplayAdapter:

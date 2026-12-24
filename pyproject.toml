@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llm-evals"
-version = "0.1.0"
+version = "0.2.0"
 description = "Eval and guardrail harness for an AI support feature: format, grounding and accuracy checks that run in CI."
 requires-python = ">=3.9"
 license = { text = "MIT" }

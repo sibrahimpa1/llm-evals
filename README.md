@@ -137,19 +137,28 @@ The harness answers "is this prompt change safe?". The service also watches what
 The demo week (`demo_run`): on Mon 7 Dec a pull request with a much shorter prompt fails the gate on eval and guardrail cases. GitHub times out once and the job retries. The engineer is refused accepting it as the baseline, and so is the AI lead, because guardrails regressed. On Wed 9 Dec at 14:00 support publishes a help-center edit: refunds now take 3 to 5 business days. The next morning the job finds refund answers still quoting 5 to 7 days, because the prompt's worked example says so. It opens an alert naming the edit and creates two candidate cases. Support writes the expected answer and the AI lead accepts both. A pull request that updates the example passes the gate on the new eval set and goes live at 11:30. A clean Friday closes the alert.
 
 ```bash
-docker compose up --build                      # the API on http://localhost:8013, data in ./var
+docker compose up --build                      # a local demo on http://localhost:8013
 curl -H "X-User: maya" localhost:8013/api/alerts
 ```
 
 | Endpoint | Who |
 |---|---|
-| `GET /api/gates`, `/api/samples`, `/api/alerts`, `/api/candidates`, `/api/cases` | everyone |
-| `POST /api/webhooks/github`, `/api/webhooks/deploy`, `/api/webhooks/help-center` | GitHub, the deploy pipeline, the help center (signed) |
+| `GET /api/gates`, `/api/samples`, `/api/alerts`, `/api/candidates`, `/api/cases`, `/api/jobs`, `/api/errors`, `/api/audit`, `/api/logs`, `/api/status` | everyone signed in |
+| `POST /api/webhooks/github`, `/api/webhooks/deploy`, `/api/webhooks/help-center` | GitHub, the deploy pipeline, the help center, each signed with its own secret |
 | `POST /api/gates/{pr}/{sha}/rerun` | engineer, AI lead |
 | `POST /api/gates/{pr}/{sha}/accept`, `/api/candidates/{id}/accept` | AI lead |
 | `POST /api/candidates/{id}/confirm` | support lead, AI lead |
-| `POST /api/errors/{job}/retry`, `/drop`, `PUT /api/settings/{key}` | admin |
-| `GET /api/jobs`, `/api/errors`, `/api/audit`, `/api/logs`, `/api/health` | everyone (health needs no user) |
+| `POST /api/errors/{job}/retry`, `/drop`, `/api/samples/{day}`, `/api/worker/run`, `PUT /api/settings/{key}` | admin |
+| `GET /api/health`, `/api/ready`, `POST /api/session` | anyone |
+
+### Security and recovery
+
+- The service does not start without `PLUMBLINE_TOKENS`, unless `PLUMBLINE_DEMO=1` says it is a demo. Scripts send a bearer token; a browser exchanges it once for a signed, HttpOnly session cookie, and the cookie alone cannot write.
+- Each webhook has its own secret and is refused without one. Deliveries carry an id, so a replay changes nothing.
+- A job holds a lease. If the process dies in the middle, the next worker takes it over, and scoring a day twice counts it once.
+- An accepted baseline, a new eval case and a help-center edit are saved in one transaction with their audit entry, and survive a restart.
+- Model calls have a timeout, bounded retries and no redirects, so an API key never follows one. Replies are escaped before the judge sees them, so an answer cannot give the judge orders.
+- `tests/test_hardening.py` holds one test for each of these.
 
 ## Design choices
 

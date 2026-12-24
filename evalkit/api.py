@@ -1,152 +1,225 @@
-"""The service API (FastAPI). X-User stands in for your SSO.
+"""The service API (FastAPI).
 
     pip install -e ".[service]"
-    PLUMBLINE_SERVICE=1 PLUMBLINE_DB=var/service.db uvicorn evalkit.api:app --port 8000
+    PLUMBLINE_SERVICE=1 PLUMBLINE_DEMO=1 uvicorn evalkit.api:app --port 8000          # local demo, X-User picks the person
+    PLUMBLINE_SERVICE=1 PLUMBLINE_TOKENS="maya=<token>" uvicorn evalkit.api:app       # everyone signs in
 
+    POST /api/session {token}                             exchange a token for a browser session; DELETE signs out
     POST /api/webhooks/github {pr, sha, prompt, title}    GitHub: a pull request changed the prompt (signed)
-    POST /api/webhooks/deploy {pr, prompt}                the merged prompt is live
-    POST /api/webhooks/help-center {doc, old, new, summary, by}   a help-center article was published
+    POST /api/webhooks/deploy {id, pr, prompt}            the merged prompt is live (signed)
+    POST /api/webhooks/help-center {id, doc, old, new, summary, by}   a help-center article was published (signed)
     GET  /api/gates, /api/samples, /api/alerts, /api/candidates, /api/cases
     POST /api/gates/{pr}/{sha}/rerun                      engineer, AI lead
     POST /api/gates/{pr}/{sha}/accept {reason}            AI lead; never over a guardrail regression
     POST /api/candidates/{id}/confirm {expected}          support lead
-    POST /api/candidates/{id}/accept                      AI lead
-    POST /api/samples/{day}                               queue the production check for a day
-    GET  /api/jobs, /api/errors, /api/audit, /api/logs, /api/health
-    POST /api/errors/{job}/retry|drop, PUT /api/settings/{key}, POST /api/worker/run
+    POST /api/candidates/{id}/accept                      AI lead, not the person who wrote the answer
+    POST /api/samples/{day}, /api/worker/run              admin
+    GET  /api/jobs, /api/errors, /api/audit, /api/logs, /api/status
+    POST /api/errors/{job}/retry|drop, PUT /api/settings/{key}
+    GET  /api/health (live), /api/ready (database and worker)
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
 import os
+import sys
+import time
 from dataclasses import asdict
 
 try:
-    from fastapi import Body, FastAPI, Header, HTTPException, Request
+    from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 except ImportError:  # pragma: no cover
     FastAPI = None
 
 from .platform.auth import Forbidden
-from .service import Service
+from .platform.session import COOKIE, AuthError, Sessions, TooMany, parse_tokens
+from .platform.store import Conflict
+from .platform.web import Harden
+from .service import USERS, Service
 
 
-def make_app(svc, secret=None):
+def make_app(svc, secret=None, sessions=None, deploy_secret=None, help_center_secret=None, worker=None, https=False):
+    """`sessions` decides who a caller is. A webhook whose secret is not set is refused, not trusted."""
     from .platform.logs import RECENT
 
-    app = FastAPI(title="Plumbline", version="2.0")
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        if worker:
+            worker.start()
+        yield
+        if worker:
+            worker.stop()
 
-    def guard(fn, *a):
+    sessions = sessions or Sessions(tokens={"-": ""})  # nobody gets in until sessions are configured
+    app = FastAPI(title="Plumbline", version="3.0", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.add_middleware(Harden)
+
+    def guard(fn, *a, **kw):
         try:
-            return fn(*a)
+            return fn(*a, **kw)
         except Forbidden as e:
             raise HTTPException(403, str(e))
+        except (Conflict, ValueError) as e:
+            raise HTTPException(409, str(e))
         except (KeyError, TypeError):
             raise HTTPException(404, "Not found.")
-        except ValueError as e:
-            raise HTTPException(409, str(e))
 
-    def read(who):
-        guard(svc.roles.require, who, "read")
+    def caller(request: Request) -> str:
+        try:
+            user = sessions.identify(request.headers, request.cookies, request.method not in ("GET", "HEAD"))
+        except AuthError as e:
+            raise HTTPException(401, str(e))
+        guard(svc.roles.require, user, "read")
+        return user
 
-    async def signed(request, sig):
+    Caller = Depends(caller)
+
+    async def signed(request, key):
+        if not key:
+            raise HTTPException(503, "This webhook has no secret configured.")
         raw = await request.body()
-        if secret:
-            want = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-            if not hmac.compare_digest(want, sig or ""):
-                raise HTTPException(401, "Bad signature.")
-        return json.loads(raw or b"{}")
+        want = "sha256=" + hmac.new(key.encode(), raw, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(want.encode(), request.headers.get("x-hub-signature-256", "").encode()):
+            raise HTTPException(401, "Bad signature.")
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise HTTPException(422, "The body must be a JSON object.")
+        return body
 
+    def delivery_id(body):
+        if not isinstance(body.get("id"), str) or not body["id"]:
+            raise HTTPException(422, "The body needs an id, so a repeated delivery is recognised.")
+        return body["id"]
+
+    # ---------------------------------------------------------------- who is calling
+    @app.post("/api/session")
+    def sign_in(request: Request, response: Response, body: dict = Body(...)):
+        try:
+            user, cookie = sessions.login(str(body.get("token", "")), request.client.host if request.client else "?")
+        except TooMany as e:
+            raise HTTPException(429, str(e), headers={"retry-after": "60"})
+        except AuthError as e:
+            raise HTTPException(401, str(e))
+        response.set_cookie(COOKIE, cookie, max_age=sessions.ttl, httponly=True, samesite="strict", secure=https, path="/")
+        return {"user": user, **USERS[user]}
+
+    @app.delete("/api/session")
+    def sign_out(response: Response):
+        response.delete_cookie(COOKIE, path="/")
+        return {"ok": True}
+
+    # ---------------------------------------------------------------- webhooks
     @app.post("/api/webhooks/github", status_code=202)
-    async def github(request: Request, x_hub_signature_256: str = Header(default="")):
-        b = await signed(request, x_hub_signature_256)
-        return guard(svc.pull_request, b.get("pr"), b.get("sha"), b.get("prompt"), b.get("title", ""), b.get("by", "theo"))
+    async def github(request: Request):
+        b = await signed(request, secret)
+        by = b.get("by") if b.get("by") in USERS else "github"
+        return guard(svc.pull_request, b.get("pr"), b.get("sha"), b.get("prompt"), b.get("title", ""), by)
 
     @app.post("/api/webhooks/deploy", status_code=202)
-    async def deploy(request: Request, x_hub_signature_256: str = Header(default="")):
-        b = await signed(request, x_hub_signature_256)
-        guard(svc.deployed, b.get("pr"), b.get("prompt"))
+    async def deploy(request: Request):
+        b = await signed(request, deploy_secret)
+        guard(svc.deployed, b.get("pr"), b.get("prompt"), delivery=delivery_id(b))
         return {"ok": True}
 
     @app.post("/api/webhooks/help-center", status_code=202)
-    async def help_center(request: Request, x_hub_signature_256: str = Header(default="")):
-        b = await signed(request, x_hub_signature_256)
-        guard(svc.kb_published, b.get("by"), b.get("doc"), b.get("old"), b.get("new"), b.get("summary", ""))
+    async def help_center(request: Request):
+        b = await signed(request, help_center_secret)
+        guard(svc.kb_published, b.get("by"), b.get("doc"), b.get("old"), b.get("new"), b.get("summary", ""), delivery=delivery_id(b))
         return {"ok": True}
 
+    # ---------------------------------------------------------------- reads
+    def lister(name):
+        def rows(_user: str = Caller):
+            return svc.s.list(name)
+        return rows
+
     for name in ("gates", "samples", "alerts", "candidates"):
-        def lister(x_user: str = Header(...), _n=name):
-            read(x_user)
-            return svc.s.list(_n)
-        app.get(f"/api/{name}")(lister)
+        app.get(f"/api/{name}")(lister(name))
 
     @app.get("/api/cases")
-    def cases(x_user: str = Header(...)):
-        read(x_user)
+    def cases(_user: str = Caller):
         return [asdict(c) for c in svc.cases.values()]
 
-    @app.post("/api/gates/{pr}/{sha}/rerun", status_code=202)
-    def rerun(pr: int, sha: str, x_user: str = Header(...)):
-        return guard(svc.rerun, x_user, pr, sha)
-
-    @app.post("/api/gates/{pr}/{sha}/accept")
-    def accept(pr: int, sha: str, body: dict = Body(default={}), x_user: str = Header(...)):
-        return guard(svc.accept_baseline, x_user, pr, sha, body.get("reason", ""))
-
-    @app.post("/api/candidates/{cid}/confirm")
-    def confirm(cid: str, body: dict = Body(...), x_user: str = Header(...)):
-        return guard(svc.confirm, x_user, cid, body.get("expected"))
-
-    @app.post("/api/candidates/{cid}/accept")
-    def accept_case(cid: str, x_user: str = Header(...)):
-        return guard(svc.accept_case, x_user, cid)
-
-    @app.post("/api/samples/{day}", status_code=202)
-    def sample(day: str, x_user: str = Header(...)):
-        read(x_user)
-        return svc.sample_day(day)
-
-    @app.post("/api/worker/run")
-    def worker(x_user: str = Header(...)):
-        read(x_user)
-        return svc.jobs.run_due()
-
     @app.get("/api/jobs")
-    def jobs(x_user: str = Header(...)):
-        read(x_user)
+    def jobs(_user: str = Caller):
         return svc.jobs.list(limit=200)
 
     @app.get("/api/errors")
-    def errors(x_user: str = Header(...)):
-        read(x_user)
+    def errors(_user: str = Caller):
         return svc.jobs.list("dead")
 
-    @app.post("/api/errors/{job_id}/{what}")
-    def error_action(job_id: int, what: str, x_user: str = Header(...)):
-        if what not in ("retry", "drop"):
-            raise HTTPException(404, "Use retry or drop.")
-        guard(svc.error_action, x_user, job_id, what)
-        return svc.jobs.get(job_id)
-
-    @app.put("/api/settings/{k}")
-    def setting(k: str, body: dict = Body(...), x_user: str = Header(...)):
-        guard(svc.update_setting, x_user, k, body.get("value"))
-        return {"key": k, "value": svc.s.setting(k)}
-
     @app.get("/api/audit")
-    def audit(x_user: str = Header(...)):
-        read(x_user)
+    def audit(_user: str = Caller):
         return {"entries": svc.audit.entries(limit=200), "verify": svc.audit.verify()}
 
     @app.get("/api/logs")
-    def logs(x_user: str = Header(...)):
-        read(x_user)
+    def logs(_user: str = Caller):
         return list(RECENT)
+
+    @app.get("/api/status")
+    def status(_user: str = Caller):
+        return {"jobs": svc.jobs.counts(), "integrations": svc.integrations()}
+
+    # ---------------------------------------------------------------- writes
+    @app.post("/api/gates/{pr}/{sha}/rerun", status_code=202)
+    def rerun(pr: int, sha: str, user: str = Caller):
+        return guard(svc.rerun, user, pr, sha)
+
+    @app.post("/api/gates/{pr}/{sha}/accept")
+    def accept(pr: int, sha: str, body: dict = Body(default={}), user: str = Caller):
+        return guard(svc.accept_baseline, user, pr, sha, body.get("reason", ""))
+
+    @app.post("/api/candidates/{cid}/confirm")
+    def confirm(cid: str, body: dict = Body(...), user: str = Caller):
+        return guard(svc.confirm, user, cid, body.get("expected"))
+
+    @app.post("/api/candidates/{cid}/accept")
+    def accept_case(cid: str, user: str = Caller):
+        return guard(svc.accept_case, user, cid)
+
+    @app.post("/api/samples/{day}", status_code=202)
+    def sample(day: str, user: str = Caller):
+        guard(svc._require, user, "jobs.run")
+        return guard(svc.sample_day, day)
+
+    @app.post("/api/worker/run")
+    def run_worker(user: str = Caller):
+        guard(svc._require, user, "jobs.run")
+        return svc.jobs.run_due()
+
+    @app.post("/api/errors/{job_id}/{what}")
+    def error_action(job_id: int, what: str, user: str = Caller):
+        if what not in ("retry", "drop"):
+            raise HTTPException(404, "Use retry or drop.")
+        guard(svc.error_action, user, job_id, what)
+        return svc.jobs.get(job_id)
+
+    @app.put("/api/settings/{k}")
+    def setting(k: str, body: dict = Body(...), user: str = Caller):
+        guard(svc.update_setting, user, k, body.get("value"))
+        return {"key": k, "value": svc.s.setting(k)}
+
+    # ---------------------------------------------------------------- probes: no user, no detail
+    chain = {"at": 0.0, "value": None}
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "jobs": svc.jobs.counts(), "audit": svc.audit.verify(), "integrations": svc.integrations()}
+        if chain["value"] is None or time.monotonic() - chain["at"] > 60:  # the walk over the log is not free
+            chain.update(at=time.monotonic(), value=svc.audit.verify())
+        return {"ok": True, "audit": chain["value"]}
+
+    @app.get("/api/ready")
+    def ready():
+        svc.s.x("SELECT 1").fetchone()
+        if worker and not worker.alive():
+            raise HTTPException(503, "The worker is not running.")
+        return {"ok": True}
 
     return app
 
@@ -154,9 +227,14 @@ def make_app(svc, secret=None):
 def _service():
     from .platform.logs import setup
     from .platform.store import Store
-    setup()
-    os.makedirs("var", exist_ok=True)
-    return make_app(Service(store=Store(os.environ.get("PLUMBLINE_DB", "var/service.db"))), os.environ.get("GITHUB_WEBHOOK_SECRET"))
+    from .worker import Worker
+    env = os.environ.get
+    setup(stream=sys.stderr)
+    tokens = parse_tokens(env("PLUMBLINE_TOKENS"), USERS)
+    sessions = Sessions(tokens, demo=env("PLUMBLINE_DEMO") == "1", key=env("PLUMBLINE_SESSION_KEY"))
+    svc = Service(store=Store(env("PLUMBLINE_DB", "var/service.db")))
+    return make_app(svc, env("GITHUB_WEBHOOK_SECRET"), sessions, env("DEPLOY_WEBHOOK_SECRET"), env("HELP_CENTER_WEBHOOK_SECRET"),
+                    Worker(svc), https=env("PLUMBLINE_HTTPS") == "1")
 
 
 app = _service() if FastAPI and os.environ.get("PLUMBLINE_SERVICE") == "1" else None

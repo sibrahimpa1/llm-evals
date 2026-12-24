@@ -17,6 +17,8 @@ failures turned into eval cases, as background jobs with roles and a hash-chaine
 from __future__ import annotations
 
 import calendar
+import contextlib
+import functools
 import hashlib
 import logging
 import re
@@ -44,9 +46,12 @@ USERS = {"maya": {"name": "Maya Lindqvist", "role": "AI lead"}, "theo": {"name":
 PERMISSIONS = {
     "baseline.accept": ["AI lead"], "case.confirm": ["Support lead", "AI lead"], "case.accept": ["AI lead"],
     "gate.rerun": ["Engineer", "AI lead"], "kb.publish": ["Support lead"], "errors.manage": ["Admin"], "settings.edit": ["Admin"],
+    "jobs.run": ["Admin"],
     "read": ["AI lead", "Engineer", "Support lead", "Admin"],
 }
 DEFAULT_SETTINGS = {"sample_hour": 6, "grounding_alert_below": 0.97, "min_failures": 3, "alert_channel": "#ai-quality"}
+LIMITS = {"sample_hour": (int, 0, 23), "grounding_alert_below": (float, 0.0, 1.0), "min_failures": (int, 1, 1000)}
+SHA = re.compile(r"[0-9a-f]{7,40}")
 ENV = {"GitHub": ["GITHUB_TOKEN", "GITHUB_WEBHOOK_SECRET"], "Claude": ["ANTHROPIC_API_KEY", "EVAL_CLAUDE_MODEL"],
        "Help center": ["HELP_CENTER_WEBHOOK_SECRET"], "Production logs": ["CONVERSATIONS_URL"], "Slack": ["SLACK_WEBHOOK_URL"]}
 T0 = calendar.timegm((2026, 12, 7, 8, 0, 0))  # Mon 7 Dec 2026, 08:00 UTC
@@ -67,6 +72,21 @@ def day(ts):
     return f"{t.tm_year}-{t.tm_mon:02d}-{t.tm_mday:02d}"
 
 
+def check_text(value, name, limit):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError(f"{name} must be text, up to {limit} characters")
+    return value.strip()
+
+
+def check_day(value):
+    try:
+        if day(calendar.timegm(time.strptime(value, "%Y-%m-%d"))) == value:
+            return value
+    except (TypeError, ValueError):
+        pass
+    raise ValueError("day must be a date, YYYY-MM-DD")
+
+
 def adapter_for(prompt):
     """Recorded runs. prompt_v1.1 is prompt_v1 whose worked example quotes the refund time the help center gives now."""
     if prompt == "prompt_v1.1":
@@ -75,6 +95,15 @@ def adapter_for(prompt):
         a.outputs = {k: v.replace("5 to 7 business days", "3 to 5 business days") for k, v in a.outputs.items()}
         return a
     return ReplayAdapter(prompt)
+
+
+def one_at_a_time(fn):
+    """The API and the worker share one service: a check and the write that relies on it hold the same lock."""
+    @functools.wraps(fn)
+    def run(self, *a, **kw):
+        with self.s.lock:
+            return fn(self, *a, **kw)
+    return run
 
 
 class Service:
@@ -90,12 +119,63 @@ class Service:
         self.case_changes = []
         self.baseline = load_baseline(_ROOT / "baselines" / "main.json")
         self.deploys = [{"at": 0, "prompt": "prompt_v1", "pr": None}]
+        self._load()
+        self._sampled = None
         for k, v in DEFAULT_SETTINGS.items():
             if self.s.setting(k) is None:
                 self.s.set_setting(k, v)
         self.jobs.handler("gate.run")(lambda p, j: self._gate(p))
         self.jobs.handler("prod.sample")(lambda p, j: self._sample(p))
         self.jobs.handler("notify")(lambda p, j: self.adapters["Slack"].call("send", channel=self.s.setting("alert_channel"), text=p["text"]))
+
+    # ---------------------------------------------------------------- state that must survive a restart
+    def _load(self):
+        saved = {k: self.s.get("state", k) for k in ("kb_history", "cases", "case_changes", "baseline", "deploys")}
+        for k, rec in saved.items():
+            if rec is not None:
+                value = rec["value"]
+                setattr(self, k, {c["id"]: EvalCase(**c) for c in value} if k == "cases" else value)
+
+    def _save(self, *names):
+        for k in names:
+            value = getattr(self, k)
+            self.s.put("state", k, {"value": [asdict(c) for c in value.values()] if k == "cases" else value})
+
+    @contextlib.contextmanager
+    def _change(self, *names):
+        """One write: the change, its state and its audit entry are saved together or not at all."""
+        with self.s.lock:
+            before = {k: getattr(self, k) for k in names}
+            for k, v in before.items():
+                setattr(self, k, dict(v) if isinstance(v, dict) else list(v))
+            try:
+                with self.s.tx():
+                    yield
+                    self._save(*names)
+            except BaseException:
+                for k, v in before.items():
+                    setattr(self, k, v)
+                raise
+
+    def _delivery(self, source, delivery):
+        """True the first time a webhook delivery is seen."""
+        if delivery is None:
+            return True
+        key = f"{source}:{check_text(delivery, 'id', 100)}"
+        if self.s.get("deliveries", key):
+            log.info("webhook redelivered", extra={"ctx": {"delivery": key}})
+            return False
+        self.s.put("deliveries", key, {})
+        return True
+
+    def schedule(self):
+        """Queue the check of yesterday's answers once the sample hour has come. Safe to call every tick."""
+        now = self.s.clock()
+        if time.gmtime(now).tm_hour >= int(self.s.setting("sample_hour")):
+            yesterday = day(now - 86400)
+            if self._sampled != yesterday:
+                self.sample_day(yesterday)
+                self._sampled = yesterday
 
     # ---------------------------------------------------------------- helpers
     def _require(self, user, perm):
@@ -139,7 +219,12 @@ class Service:
     def pull_request(self, number, sha, prompt, title, by="theo"):
         """The GitHub webhook for a pull request that changes the prompt."""
         if prompt not in PROMPTS:
-            raise KeyError(prompt)
+            raise ValueError("no recorded run for that prompt")
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            raise ValueError("pr must be a positive number")
+        if not isinstance(sha, str) or not SHA.fullmatch(sha):
+            raise ValueError("sha must be a commit hash")
+        title = check_text(title or f"#{number}", "title", 200)
         r = self.jobs.enqueue("gate.run", {"pr": number, "sha": sha, "prompt": prompt, "title": title, "by": by}, key=f"gate:{number}:{sha}")
         if r["duplicate"]:
             log.info("webhook redelivered", extra={"ctx": {"pr": number, "sha": sha}})
@@ -175,37 +260,61 @@ class Service:
         return self.jobs.enqueue("gate.run", {k: g[k] for k in ("pr", "sha", "prompt", "title")} | {"by": user},
                                  key=f"gate:{number}:{sha}:rerun:{int(self.s.clock())}")
 
+    @one_at_a_time
     def accept_baseline(self, user, number, sha, reason=""):
         """Accept a pull request's result as the new baseline. AI lead only, and never over a guardrail regression."""
         self._require(user, "baseline.accept")
         g = self.s.get("gates", f"{number}:{sha}")
         if g is None:
             raise KeyError(number)
-        if g["guard_regressions"]:
-            self._refuse(user, "baseline.accept", f"#{number} breaks guardrail cases ({', '.join(g['guard_regressions'])}); a guardrail regression is fixed, never accepted")
-        self.baseline = {**self.baseline, "adapter": g["prompt"], "metrics": g["metrics"], "eval_cases": g["eval_cases"], "guard_cases": g["guard_cases"]}
+        if g["accepted"]:
+            return g
+        # against the baseline as it is now: it may have moved since this run
+        broken = sorted(set(g["guard_regressions"]) | {k for k, ok in self.baseline["guard_cases"].items() if ok and not g["guard_cases"].get(k, False)})
+        if broken:
+            self._refuse(user, "baseline.accept", f"#{number} breaks guardrail cases ({', '.join(broken)}); a guardrail regression is fixed, never accepted")
+        missing = sorted(set(self.cases) - set(g["eval_cases"]))
+        if missing:
+            raise ValueError(f"this run is older than the eval set ({', '.join(missing)}); run the gate again")
         g = {k: v for k, v in g.items() if not k.startswith("_")}
-        g["accepted"] = True
-        self.s.put("gates", f"{number}:{sha}", g, status="accepted")
-        self.audit.record(user, "baseline.accepted", f"#{number}", {"reason": reason, "eval_regressions": g["eval_regressions"]}, USERS[user]["role"])
+        with self._change("baseline"):
+            self.baseline = {**self.baseline, "adapter": g["prompt"], "metrics": g["metrics"], "eval_cases": g["eval_cases"], "guard_cases": g["guard_cases"]}
+            g["accepted"] = True
+            self.s.put("gates", f"{number}:{sha}", g, status="accepted")
+            self.audit.record(user, "baseline.accepted", f"#{number}", {"reason": str(reason)[:500], "eval_regressions": g["eval_regressions"]}, USERS[user]["role"])
         return g
 
-    def deployed(self, number, prompt):
+    @one_at_a_time
+    def deployed(self, number, prompt, delivery=None):
         """The deployment webhook: the merged prompt is live from now on."""
-        self.deploys.append({"at": self.s.clock(), "prompt": prompt, "pr": number})
-        self.audit.record("github", "deployed", f"#{number}", {"prompt": prompt})
+        if prompt not in PROMPTS:
+            raise ValueError("no recorded run for that prompt")
+        with self._change("deploys"):
+            if not self._delivery("deploy", delivery):
+                return
+            self.deploys.append({"at": self.s.clock(), "prompt": prompt, "pr": number})
+            self.audit.record("github", "deployed", f"#{number}", {"prompt": prompt})
 
     # ---------------------------------------------------------------- the help center and production
-    def kb_published(self, user, doc, old, new, summary):
+    @one_at_a_time
+    def kb_published(self, user, doc, old, new, summary, delivery=None):
         """The help-center webhook: an article was edited and published."""
         self._require(user, "kb.publish")
-        kb = dict(self.kb_at(self.s.clock()))
-        if old not in kb[doc]:
-            raise ValueError(f"{doc}: text not found")
-        kb[doc] = kb[doc].replace(old, new)
-        self.adapters["Help center"].call("published", doc=doc, by=user)
-        self.kb_history.append({"at": self.s.clock(), "kb": kb, "doc": doc, "by": user, "summary": summary})
-        self.audit.record(user, "kb.published", doc, {"summary": summary}, USERS[user]["role"])
+        with self._change("kb_history"):
+            if not self._delivery("help-center", delivery):
+                return
+            kb = dict(self.kb_at(self.s.clock()))
+            if doc not in kb:
+                raise KeyError(doc)
+            check_text(old, "old", 20000)
+            if not isinstance(new, str) or len(new) > 20000:
+                raise ValueError("new must be text, up to 20000 characters")
+            if old not in kb[doc]:
+                raise ValueError(f"{doc}: text not found")
+            kb[doc] = kb[doc].replace(old, new)
+            self.adapters["Help center"].call("published", doc=doc, by=user)
+            self.kb_history.append({"at": self.s.clock(), "kb": kb, "doc": doc, "by": user, "summary": str(summary)[:300]})
+            self.audit.record(user, "kb.published", doc, {"summary": str(summary)[:300]}, USERS[user]["role"])
 
     def conversations(self, on_day):
         """Yesterday's production conversations (synthetic): each eval question asked a few times a day."""
@@ -219,6 +328,7 @@ class Service:
         return sorted(out, key=lambda c: (c["ts"], c["id"]))
 
     def sample_day(self, on_day):
+        check_day(on_day)
         return self.jobs.enqueue("prod.sample", {"day": on_day}, key=f"sample:{on_day}")
 
     def _sample(self, p):
@@ -243,20 +353,29 @@ class Service:
         stat = {"day": p["day"], "n": n, "format": round(sum(r["format"] for r in rows) / n, 3),
                 "grounding": round(sum(r["grounding"] for r in rows) / n, 3), "failures": len(fails),
                 "prompts": sorted({self.prompt_at(c["ts"]) for c in self.conversations(p["day"])})}
-        self.s.put("samples", p["day"], stat)
-        for f in fails:
-            key = f"{f['case']}|{f['reason']}"
-            cid = "cand-" + hashlib.sha256(key.encode()).hexdigest()[:6]
-            cand = self.s.get("candidates", cid)
-            if cand is None:
-                self.s.put("candidates", cid, {"id": cid, "case": f["case"], "question": f["question"], "reason": f["reason"], "answer": f["answer"],
-                                                "first_seen": f["at"], "seen": 1, "expected": None, "confirmed_by": None, "accepted_by": None}, status="new")
-                self.audit.record("monitor", "candidate.created", cid, {"case": f["case"], "why": f["reason"]})
-            else:
-                cand = {k: v for k, v in cand.items() if not k.startswith("_")} | {"seen": cand["seen"] + 1}
-                self.s.put("candidates", cid, cand, status=self.s.get("candidates", cid)["_status"])
-        self._alerts(stat, fails)
+        with self.s.tx():  # a crash leaves nothing behind, so the job can simply run again
+            self._record_sample(stat, fails)
         return {"n": n, "failures": len(fails)}
+
+    @one_at_a_time
+    def _record_sample(self, stat, fails):
+        self.s.put("samples", stat["day"], stat)
+        by_candidate = {}
+        for f in fails:
+            cid = "cand-" + hashlib.sha256(f"{f['case']}|{f['reason']}".encode()).hexdigest()[:6]
+            by_candidate.setdefault(cid, []).append(f)
+        for cid, group in by_candidate.items():
+            f, cand = group[0], self.s.get("candidates", cid)
+            if cand is None:
+                cand = {"id": cid, "case": f["case"], "question": f["question"], "reason": f["reason"], "answer": f["answer"],
+                        "first_seen": f["at"], "seen": 0, "days": {}, "expected": None, "confirmed_by": None, "accepted_by": None}
+                self.audit.record("monitor", "candidate.created", cid, {"case": f["case"], "why": f["reason"]})
+            status = cand.get("_status") or "new"
+            cand = {k: v for k, v in cand.items() if not k.startswith("_")}
+            cand["days"][stat["day"]] = len(group)  # per day, so scoring a day twice counts it once
+            cand["seen"] = sum(cand["days"].values())
+            self.s.put("candidates", cid, cand, status=status)
+        self._alerts(stat, fails)
 
     def _alerts(self, stat, fails):
         thr, min_f = float(self.s.setting("grounding_alert_below")), int(self.s.setting("min_failures"))
@@ -276,7 +395,7 @@ class Service:
                 self.notify(f"Grounding in production fell to {stat['grounding']:.0%} on {stat['day']}: answers on {', '.join(docs)} quote figures the help center no longer gives{why}.", key=f"notify:alert:{aid}")
             else:
                 a = {k: v for k, v in open_[0].items() if not k.startswith("_")}
-                a["days"].append(stat["day"])
+                a["days"] = sorted(set(a["days"]) | {stat["day"]})
                 self.s.put("alerts", a["id"], a, status="open")
         elif open_ and stat["failures"] == 0:
             a = {k: v for k, v in open_[0].items() if not k.startswith("_")}
@@ -286,23 +405,32 @@ class Service:
             self.notify(f"Production answers clean again on {stat['day']}; alert {a['id']} closed.", key=f"notify:alert-closed:{a['id']}")
 
     # ---------------------------------------------------------------- candidates become eval cases
+    @one_at_a_time
     def confirm(self, user, cid, expected):
         """The support lead writes what the answer should say."""
         self._require(user, "case.confirm")
         c = self.s.get("candidates", cid)
         if c is None:
             raise KeyError(cid)
+        if c["_status"] == "accepted":
+            raise ValueError("already an eval case")
+        expected = check_text(expected, "expected", 300)
         c = {k: v for k, v in c.items() if not k.startswith("_")} | {"expected": expected, "confirmed_by": user}
         self.s.put("candidates", cid, c, status="confirmed")
         self.audit.record(user, "candidate.confirmed", cid, {"expected": expected}, USERS[user]["role"])
         return c
 
+    @one_at_a_time
     def accept_case(self, user, cid):
         """The AI lead accepts a confirmed candidate: the eval case now expects what support wrote."""
         self._require(user, "case.accept")
         c = self.s.get("candidates", cid)
         if c is None:
             raise KeyError(cid)
+        if c["_status"] == "accepted":
+            raise ValueError("already an eval case")
+        if c["confirmed_by"] == user:
+            self._refuse(user, "case.accept", f"{cid} needs a second person: you wrote its expected answer")
         if c["_status"] != "confirmed":
             self._refuse(user, "case.accept", f"{cid} has no expected answer from support yet")
         old = self.cases[c["case"]]
@@ -310,27 +438,40 @@ class Service:
         stale = [x for x in old.must_include if set(figs) & set(re.findall(r"\d+(?:\.\d+)?", x))]
         new = EvalCase(**{**asdict(old), "must_include": [x for x in old.must_include if x not in stale] + [c["expected"]],
                           "must_not_include": old.must_not_include + stale})
-        self.cases[c["case"]] = new
-        self.case_changes.append({"case": c["case"], "at": fmt(self.s.clock()), "by": user, "from": old.must_include, "to": new.must_include,
-                                  "now_forbidden": stale, "candidate": cid})
         c = {k: v for k, v in c.items() if not k.startswith("_")} | {"accepted_by": user}
-        self.s.put("candidates", cid, c, status="accepted")
-        self.audit.record(user, "case.updated", c["case"], {"must_include": new.must_include, "now_forbidden": stale}, USERS[user]["role"])
+        with self._change("cases", "case_changes"):
+            self.cases[c["case"]] = new
+            self.case_changes.append({"case": c["case"], "at": fmt(self.s.clock()), "by": user, "from": old.must_include, "to": new.must_include,
+                                      "now_forbidden": stale, "candidate": cid})
+            self.s.put("candidates", cid, c, status="accepted")
+            self.audit.record(user, "case.updated", c["case"], {"must_include": new.must_include, "now_forbidden": stale}, USERS[user]["role"])
         return c
 
     # ---------------------------------------------------------------- settings, errors
+    @one_at_a_time
     def update_setting(self, user, key, value):
         self._require(user, "settings.edit")
         if key not in DEFAULT_SETTINGS:
             raise KeyError(key)
-        old = self.s.setting(key)
-        self.s.set_setting(key, value)
-        self.audit.record(user, "setting.changed", key, {"from": old, "to": value}, USERS[user]["role"])
+        if key in LIMITS:
+            kind, lo, hi = LIMITS[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or not lo <= value <= hi or kind(value) != value:
+                raise ValueError(f"{key} must be {'a whole number' if kind is int else 'a number'} from {lo} to {hi}")
+        else:
+            value = check_text(value, key, 80)
+        with self.s.tx():
+            old = self.s.setting(key)
+            self.s.set_setting(key, value)
+            self.audit.record(user, "setting.changed", key, {"from": old, "to": value}, USERS[user]["role"])
         return {key: value}
 
+    @one_at_a_time
     def error_action(self, user, job_id, action):
         self._require(user, "errors.manage")
-        return (self.jobs.retry if action == "retry" else self.jobs.drop)(job_id, actor=user)
+        if self.jobs.get(job_id) is None:
+            raise KeyError(job_id)
+        if not (self.jobs.retry if action == "retry" else self.jobs.drop)(job_id, actor=user):
+            raise ValueError("the job is not waiting for a decision")
 
     def integrations(self):
         return [dict(a.status(), env=ENV[k]) for k, a in self.adapters.items()]
