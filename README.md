@@ -123,6 +123,24 @@ The page is one file with inline CSS and SVG and no JavaScript, so it opens offl
 |---|---|
 | ![Dashboard in dark mode](docs/screenshots/dashboard-dark.png) | ![Dashboard on a narrow screen](docs/screenshots/dashboard-narrow.png) |
 
+## The workbench
+
+`data/workbench` holds a larger synthetic set: 120 questions in six topics, five variants, five recorded trials each, production failures, judge scores and human labels.
+
+```bash
+python -m evalkit.workbench gate v3-small        # exit 0 ready, 1 blocked, 3 not enough evidence
+python -m evalkit.workbench route --floor 0.97   # the cheapest split of topics over variants that keeps 97%
+python tools/make_workbench.py                   # rebuild the data, byte for byte
+```
+
+- **Release gate.** Variants are compared question by question over repeated trials. A drop is blocked only when the interval says it is real, and "not enough evidence" is its own answer, with the number of questions that would settle it. Topics are tested separately with Holm's correction. A guardrail failure always blocks.
+- **Overrides that run out.** An engineer asks, the AI lead approves, for 1 to 14 days. An override covers one result: when the limits, the route or the list of blockers change, it stops counting.
+- **Routing.** Every split of topics over the safe variants is tried against a pass-rate floor and a p95 limit, and the pass rate is checked again on questions the split was not chosen on.
+- **The judge against people.** Agreement with labels at each pass line, the pass rate corrected for the judge's known errors, and a queue that asks for the most useful label next. The judge counts in the gate only once its agreement is high enough.
+- **Failure groups.** Production failures are grouped by text and kind, dated against deploys and help-center edits, and turned into an eval case only if the case catches the failures it came from.
+
+`GET /api/workspace/decisions/{variant}` answers the deploy pipeline's one question: may this ship now?
+
 ## The service
 
 The harness answers "is this prompt change safe?". The service also watches what happens once it is live (`evalkit/service.py`, FastAPI in `evalkit/api.py`, SQLite through `evalkit/platform`). The live page has a Production and an Admin view next to the model comparison.

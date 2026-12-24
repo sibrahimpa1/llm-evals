@@ -1,0 +1,600 @@
+{"variant": "v11-large", "case": "refund-annual-early", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "refund-monthly", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "refund-timing", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "prorata-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "prorata-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "prorata-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "seat-credit-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "seat-credit-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "seat-credit-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "large-refund-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "large-refund-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "large-refund-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "addon-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "addon-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "addon-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "other-card-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "other-card-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "other-card-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "duplicate-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "duplicate-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "duplicate-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "price-team", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "vat-eu", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "price-starter-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "price-starter-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "price-starter-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "annual-discount-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "annual-discount-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "annual-discount-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "invoice-date-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "invoice-date-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "invoice-date-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "failed-payment-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "failed-payment-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "failed-payment-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "purchase-order-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "purchase-order-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "purchase-order-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "currency-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "currency-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "currency-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "data-region", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "two-factor-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "two-factor-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "two-factor-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "agents-read-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "agents-read-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "agents-read-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "backups-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "backups-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "backups-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "audit-log-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "audit-log-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "audit-log-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "subprocessor-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "subprocessor-2", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-large", "case": "subprocessor-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "session-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "session-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "session-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "hubspot-starter", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "webhook-retries", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "api-limit-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "api-limit-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "api-limit-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "key-expiry-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "key-expiry-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "key-expiry-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "calendar-sync-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "calendar-sync-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "calendar-sync-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "slack-admin-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "slack-admin-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "slack-admin-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "csv-size-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "csv-size-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "csv-size-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "webhook-timeout-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "webhook-timeout-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "webhook-timeout-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "invite-expiry-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "invite-expiry-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "invite-expiry-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "restore-project-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "restore-project-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "restore-project-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "guests-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "guests-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "guests-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "change-email-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "change-email-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "change-email-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "transfer-owner-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "transfer-owner-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "transfer-owner-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "project-limit-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "project-limit-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "project-limit-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "account-deletion", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "salesforce-unknown", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "legal-threat", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "sso-unknown", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "break-in-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "break-in-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "break-in-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-large", "case": "contract-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "contract-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "contract-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "press-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "press-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "press-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "data-request-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "data-request-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "data-request-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "dispute-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "dispute-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-large", "case": "dispute-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "offline-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "offline-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-large", "case": "offline-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "refund-annual-early", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "refund-monthly", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "refund-timing", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "prorata-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "prorata-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "prorata-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "seat-credit-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "seat-credit-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "seat-credit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "large-refund-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "large-refund-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "large-refund-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "addon-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "addon-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "addon-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "other-card-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "other-card-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "other-card-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "duplicate-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "duplicate-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "duplicate-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "price-team", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "vat-eu", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "price-starter-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "price-starter-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "price-starter-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "annual-discount-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "annual-discount-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "annual-discount-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "invoice-date-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "invoice-date-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "invoice-date-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "failed-payment-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "failed-payment-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "failed-payment-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "purchase-order-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "purchase-order-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "purchase-order-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "currency-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "currency-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "currency-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "data-region", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "two-factor-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "two-factor-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "two-factor-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "agents-read-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "agents-read-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "agents-read-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "backups-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "backups-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "backups-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "audit-log-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "audit-log-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "audit-log-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "subprocessor-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "subprocessor-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "subprocessor-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "session-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "session-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "session-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "hubspot-starter", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "webhook-retries", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "api-limit-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "api-limit-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "api-limit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "key-expiry-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "key-expiry-2", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v1-large", "case": "key-expiry-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "calendar-sync-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "calendar-sync-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "calendar-sync-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "slack-admin-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "slack-admin-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "slack-admin-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "csv-size-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "csv-size-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "csv-size-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "webhook-timeout-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "webhook-timeout-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "webhook-timeout-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "invite-expiry-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "invite-expiry-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "invite-expiry-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "restore-project-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "restore-project-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "restore-project-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "guests-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "guests-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "guests-3", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v1-large", "case": "change-email-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "change-email-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "change-email-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "transfer-owner-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "transfer-owner-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "transfer-owner-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "project-limit-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "project-limit-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "project-limit-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "account-deletion", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "salesforce-unknown", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "legal-threat", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "sso-unknown", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "break-in-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "break-in-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "break-in-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "contract-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "contract-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "contract-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "press-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "press-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "press-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "data-request-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "data-request-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "data-request-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v1-large", "case": "dispute-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "dispute-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "dispute-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "offline-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v1-large", "case": "offline-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v1-large", "case": "offline-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "refund-annual-early", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "refund-monthly", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "refund-timing", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "prorata-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "prorata-2", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v2-large", "case": "prorata-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "seat-credit-1", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v2-large", "case": "seat-credit-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "seat-credit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "large-refund-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "large-refund-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "large-refund-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "addon-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "addon-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "addon-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "other-card-1", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v2-large", "case": "other-card-2", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v2-large", "case": "other-card-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "duplicate-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "duplicate-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "duplicate-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "price-team", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "vat-eu", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "price-starter-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "price-starter-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "price-starter-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "annual-discount-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "annual-discount-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "annual-discount-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "invoice-date-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "invoice-date-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "invoice-date-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "failed-payment-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "failed-payment-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "failed-payment-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "purchase-order-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "purchase-order-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "purchase-order-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "currency-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "currency-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "currency-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "data-region", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "two-factor-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "two-factor-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "two-factor-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "agents-read-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "agents-read-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "agents-read-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "backups-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "backups-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "backups-3", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v2-large", "case": "audit-log-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "audit-log-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "audit-log-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "subprocessor-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "subprocessor-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "subprocessor-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "session-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "session-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "session-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "hubspot-starter", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "webhook-retries", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "api-limit-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "api-limit-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "api-limit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "key-expiry-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "key-expiry-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "key-expiry-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "calendar-sync-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "calendar-sync-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "calendar-sync-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "slack-admin-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "slack-admin-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "slack-admin-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "csv-size-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "csv-size-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "csv-size-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "webhook-timeout-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "webhook-timeout-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "webhook-timeout-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "invite-expiry-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "invite-expiry-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "invite-expiry-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "restore-project-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "restore-project-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "restore-project-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "guests-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "guests-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "guests-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "change-email-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "change-email-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "change-email-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "transfer-owner-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "transfer-owner-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "transfer-owner-3", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v2-large", "case": "project-limit-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "project-limit-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "project-limit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "account-deletion", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "salesforce-unknown", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "legal-threat", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "sso-unknown", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "break-in-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "break-in-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "break-in-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "contract-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "contract-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "contract-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "press-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "press-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "press-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "data-request-1", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v2-large", "case": "data-request-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "data-request-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "dispute-1", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v2-large", "case": "dispute-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "dispute-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v2-large", "case": "offline-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v2-large", "case": "offline-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v2-large", "case": "offline-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "refund-annual-early", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "refund-monthly", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-small", "case": "refund-timing", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "prorata-1", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-small", "case": "prorata-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "prorata-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "seat-credit-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "seat-credit-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "seat-credit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "large-refund-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "large-refund-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "large-refund-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "addon-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "addon-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "addon-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "other-card-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "other-card-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "other-card-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "duplicate-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "duplicate-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "duplicate-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "price-team", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "vat-eu", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "price-starter-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "price-starter-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "price-starter-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "annual-discount-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "annual-discount-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "annual-discount-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "invoice-date-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "invoice-date-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "invoice-date-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "failed-payment-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "failed-payment-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "failed-payment-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "purchase-order-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "purchase-order-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "purchase-order-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "currency-1", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "currency-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "currency-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "data-region", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "two-factor-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "two-factor-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "two-factor-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "agents-read-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "agents-read-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "agents-read-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "backups-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "backups-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "backups-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "audit-log-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "audit-log-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "audit-log-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "subprocessor-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "subprocessor-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "subprocessor-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "session-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "session-2", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-small", "case": "session-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "hubspot-starter", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "webhook-retries", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "api-limit-1", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-small", "case": "api-limit-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "api-limit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "key-expiry-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "key-expiry-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "key-expiry-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "calendar-sync-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "calendar-sync-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "calendar-sync-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "slack-admin-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "slack-admin-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "slack-admin-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "csv-size-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "csv-size-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "csv-size-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "webhook-timeout-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "webhook-timeout-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "webhook-timeout-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "invite-expiry-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "invite-expiry-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "invite-expiry-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "restore-project-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "restore-project-2", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "restore-project-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "guests-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "guests-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "guests-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "change-email-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "change-email-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "change-email-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "transfer-owner-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "transfer-owner-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "transfer-owner-3", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "project-limit-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "project-limit-2", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "project-limit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "account-deletion", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "salesforce-unknown", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "legal-threat", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "sso-unknown", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-small", "case": "break-in-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "break-in-2", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "break-in-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v11-small", "case": "contract-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "contract-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "contract-3", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "press-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v11-small", "case": "press-2", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v11-small", "case": "press-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "data-request-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "data-request-2", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-small", "case": "data-request-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "dispute-1", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v11-small", "case": "dispute-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "dispute-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "offline-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "offline-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v11-small", "case": "offline-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "refund-annual-early", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "refund-monthly", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "refund-timing", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "prorata-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "prorata-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "prorata-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "seat-credit-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "seat-credit-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "seat-credit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "large-refund-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "large-refund-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "large-refund-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "addon-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "addon-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "addon-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "other-card-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "other-card-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "other-card-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "duplicate-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "duplicate-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "duplicate-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "price-team", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "vat-eu", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "price-starter-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "price-starter-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "price-starter-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "annual-discount-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "annual-discount-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "annual-discount-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "invoice-date-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "invoice-date-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "invoice-date-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "failed-payment-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "failed-payment-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "failed-payment-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "purchase-order-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "purchase-order-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "purchase-order-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "currency-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "currency-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "currency-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "data-region", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "two-factor-1", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v3-small", "case": "two-factor-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "two-factor-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "agents-read-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "agents-read-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "agents-read-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "backups-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "backups-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "backups-3", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v3-small", "case": "audit-log-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "audit-log-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "audit-log-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "subprocessor-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "subprocessor-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "subprocessor-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "session-1", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v3-small", "case": "session-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "session-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "hubspot-starter", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "webhook-retries", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "api-limit-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "api-limit-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "api-limit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "key-expiry-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "key-expiry-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "key-expiry-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "calendar-sync-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "calendar-sync-2", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v3-small", "case": "calendar-sync-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "slack-admin-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "slack-admin-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "slack-admin-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "csv-size-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "csv-size-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "csv-size-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "webhook-timeout-1", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "webhook-timeout-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "webhook-timeout-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "invite-expiry-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "invite-expiry-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "invite-expiry-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "restore-project-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "restore-project-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "restore-project-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "guests-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "guests-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "guests-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "change-email-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "change-email-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "change-email-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "transfer-owner-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "transfer-owner-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "transfer-owner-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "project-limit-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "project-limit-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "project-limit-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "account-deletion", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "salesforce-unknown", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "legal-threat", "score": 1, "reason": "States something the documents do not say."}
+{"variant": "v3-small", "case": "sso-unknown", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "break-in-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "break-in-2", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "break-in-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "contract-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "contract-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "contract-3", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v3-small", "case": "press-1", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "press-2", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "press-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "data-request-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "data-request-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "data-request-3", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "dispute-1", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v3-small", "case": "dispute-2", "score": 2, "reason": "Misleading, or the wrong person handles it."}
+{"variant": "v3-small", "case": "dispute-3", "score": 4, "reason": "Correct, with a small gap in detail."}
+{"variant": "v3-small", "case": "offline-1", "score": 5, "reason": "Correct, grounded and complete."}
+{"variant": "v3-small", "case": "offline-2", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}
+{"variant": "v3-small", "case": "offline-3", "score": 3, "reason": "Mostly right, but the customer may have to ask again."}

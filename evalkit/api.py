@@ -15,6 +15,9 @@
     POST /api/candidates/{id}/accept                      AI lead, not the person who wrote the answer
     POST /api/samples/{day}, /api/worker/run              admin
     GET  /api/jobs, /api/errors, /api/audit, /api/logs, /api/status
+    GET  /api/workspace                                   runs, results and decisions for the page
+    POST /api/workspace/{action}                          one decision (see PERMISSIONS in evalkit/workspace.py)
+    GET  /api/workspace/decisions/{variant}               may it ship: the gate and any override that covers it
     POST /api/errors/{job}/retry|drop, PUT /api/settings/{key}
     GET  /api/health (live), /api/ready (database and worker)
 """
@@ -38,7 +41,9 @@ from .platform.auth import Forbidden
 from .platform.session import COOKIE, AuthError, Sessions, TooMany, parse_tokens
 from .platform.store import Conflict
 from .platform.web import Harden
+from .payload import live_payload
 from .service import USERS, Service
+from .workspace import Workspace
 
 
 def make_app(svc, secret=None, sessions=None, deploy_secret=None, help_center_secret=None, worker=None, https=False):
@@ -53,6 +58,7 @@ def make_app(svc, secret=None, sessions=None, deploy_secret=None, help_center_se
         if worker:
             worker.stop()
 
+    desk = Workspace(svc.s, USERS)
     sessions = sessions or Sessions(tokens={"-": ""})  # nobody gets in until sessions are configured
     app = FastAPI(title="Plumbline", version="3.0", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(Harden)
@@ -204,6 +210,20 @@ def make_app(svc, secret=None, sessions=None, deploy_secret=None, help_center_se
     def setting(k: str, body: dict = Body(...), user: str = Caller):
         guard(svc.update_setting, user, k, body.get("value"))
         return {"key": k, "value": svc.s.setting(k)}
+
+    # ---------------------------------------------------------------- the workbench
+    @app.get("/api/workspace")
+    def workspace(user: str = Caller):
+        return live_payload(svc, desk, user)
+
+    @app.get("/api/workspace/decisions/{candidate}")
+    def decision(candidate: str, _user: str = Caller):
+        """For the deploy pipeline: may this variant or route ship right now?"""
+        return guard(desk.decision, candidate)
+
+    @app.post("/api/workspace/{action}")
+    def decide(action: str, body: dict = Body(...), user: str = Caller):
+        return {"state": guard(desk.apply, user, action, body), "now": svc.s.clock()}
 
     # ---------------------------------------------------------------- probes: no user, no detail
     chain = {"at": 0.0, "value": None}

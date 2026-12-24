@@ -1,0 +1,110 @@
+{
+ "variants": [
+  {
+   "id": "v11-large",
+   "name": "Prompt 1.1",
+   "model": "Large",
+   "prompt": "prompt_v1.1",
+   "pr": 61,
+   "sha": "e07b3d1",
+   "state": "live",
+   "overhead": 640,
+   "price": [
+    3.0,
+    15.0
+   ],
+   "ms": 1150
+  },
+  {
+   "id": "v1-large",
+   "name": "Prompt 1",
+   "model": "Large",
+   "prompt": "prompt_v1",
+   "pr": 41,
+   "sha": "4be1f90",
+   "state": "previous",
+   "overhead": 640,
+   "price": [
+    3.0,
+    15.0
+   ],
+   "ms": 1160
+  },
+  {
+   "id": "v2-large",
+   "name": "Prompt 2",
+   "model": "Large",
+   "prompt": "prompt_v2",
+   "pr": 58,
+   "sha": "9c41e2a",
+   "state": "open",
+   "overhead": 120,
+   "price": [
+    3.0,
+    15.0
+   ],
+   "ms": 930
+  },
+  {
+   "id": "v11-small",
+   "name": "Prompt 1.1",
+   "model": "Small",
+   "prompt": "prompt_v1.1",
+   "pr": 64,
+   "sha": "b52d7c8",
+   "state": "open",
+   "overhead": 640,
+   "price": [
+    0.25,
+    1.25
+   ],
+   "ms": 520
+  },
+  {
+   "id": "v3-small",
+   "name": "Prompt 3",
+   "model": "Small",
+   "prompt": "prompt_v3",
+   "pr": 67,
+   "sha": "d18a6f3",
+   "state": "open",
+   "overhead": 980,
+   "price": [
+    0.25,
+    1.25
+   ],
+   "ms": 560
+  }
+ ],
+ "events": [
+  {
+   "at": 1796746800,
+   "kind": "help center",
+   "what": "Guest limits clarified",
+   "doc": "account",
+   "by": "jun"
+  },
+  {
+   "at": 1796824800,
+   "kind": "help center",
+   "what": "Refunds take 3 to 5 business days",
+   "doc": "refunds",
+   "by": "jun"
+  },
+  {
+   "at": 1796902200,
+   "kind": "deploy",
+   "what": "Prompt 1.1 (#61)",
+   "doc": null,
+   "by": "github"
+  }
+ ],
+ "traffic": {
+  "refunds": 24,
+  "billing": 22,
+  "security": 9,
+  "integrations": 17,
+  "account": 19,
+  "hand-off": 9
+ }
+}

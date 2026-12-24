@@ -19,3 +19,6 @@ testpaths = ["tests"]
 
 [tool.setuptools]
 packages = ["evalkit", "evalkit.platform"]
+
+[tool.setuptools.package-data]
+evalkit = ["web/*"]
