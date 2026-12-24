@@ -190,7 +190,7 @@ const Engine = (() => {
   const blockers = res => res.checks.filter(c => c.status === "fail" || c.status === "unclear").map(c => c.id);
 
   /* ---------- routing ---------- */
-  function routing(b, mix, floor, maxP95, allowed = null) {
+  function routing(b, mix, floor, maxP95, allowed = null, frontierP95 = Infinity) {
     const safe = b.variants.map(v => v.id).filter(v => !guardWorse(b, b.variants[0].id, v).length);
     const use = safe.filter(v => !allowed || allowed.includes(v)), S = b.slices, total = sum(S, s => mix[s]) || 1, share = S.map(s => mix[s] / total);
     if (!use.length) return { safe, best: null, frontier: [], singles: [], held_out: null };
@@ -215,7 +215,7 @@ const Engine = (() => {
     const pick = (opts, p95) => opts.find(o => o.pass >= floor - 1e-9 && p95(o) <= maxP95);
     const show = (o, p95) => ({ cost: o.cost, pass: o.pass, p95: p95(o), map: Object.fromEntries(S.map((s, i) => [s, use[o.combo[i]]])) });
     const [opts, p95] = options(null), best = pick(opts, p95), frontier = []; let top = -1;
-    for (const o of opts) if (o.pass > top + 1e-9) { frontier.push(show(o, p95)); top = o.pass; }
+    for (const o of opts) if (o.pass > top + 1e-9 && (frontierP95 === Infinity || p95(o) <= frontierP95)) { frontier.push(show(o, p95)); top = o.pass; }
     const held = [0, 1].map(fold => {
       const [o2, q] = options(fold), c = pick(o2, q) || o2.reduce((m, o) => (o.pass > m.pass ? o : m));
       return sum(c.combo.map((v, si) => cell(use[v], si, 1 - fold).pass * share[si]));
@@ -232,6 +232,42 @@ const Engine = (() => {
     }
     return { pass, cost, p95: weightedPercentile(pairs, .95) };
   }
+
+  /* ---------- what a wrong answer costs, as in stakes.py ---------- */
+  const STAKES_LIMITS = { volume: [1, 1e8], wrong_cost: [0, 10000] };
+  function impact(b, baseline, candidate, mix, routes = {}, confidence = .95) {
+    const old = perCase(b, baseline, routes), now = perCase(b, candidate, routes), total = sum(b.slices, s => mix[s]) || 1;
+    let saving = 0, extra = 0, centre = 0, v = 0;
+    for (const s of b.slices) {
+      const ids = b.cases.filter(c => c.slice === s && old[c.id] && now[c.id]).map(c => c.id), n = ids.length, m = n + 2, w = mix[s] / total;
+      const worse = ids.map(i => old[i].pass / old[i].n - now[i].pass / now[i].n), mid = sum(worse) / m;
+      saving += w * sum(ids, i => old[i].cost - now[i].cost) / (n || 1); extra += w * sum(worse) / (n || 1); centre += w * mid;
+      v += w ** 2 * ((sum(worse, d => d * d) + 1) / m - mid * mid) / m;
+    }
+    const half = zFor(confidence) * Math.sqrt(v), lo = Math.max(-1, centre - half), hi = Math.min(1, centre + half);
+    const kind = saving * extra > 0 ? "trade" : saving === 0 && extra === 0 ? "same" : saving >= 0 && extra <= 0 ? "gain" : "loss", at = { at: null, lo: null, hi: null };
+    if (kind === "trade") {
+      const [near, far] = lo * hi > 0 ? [Math.abs(lo), Math.abs(hi)].sort((x, y) => x - y) : [0, extra > 0 ? hi : -lo];
+      at.at = saving / extra; at.lo = far ? Math.abs(saving) / far : null; at.hi = near ? Math.abs(saving) / near : null;
+    }
+    return { kind, saving, extra, extra_lo: lo, extra_hi: hi, break_even: at };
+  }
+  function monthly(imp, volume, wrongCost) {
+    const net = extra => volume * (imp.saving - extra * wrongCost);
+    return { model: volume * imp.saving, wrong: volume * imp.extra, net: net(imp.extra), net_lo: net(imp.extra_hi), net_hi: net(imp.extra_lo) };
+  }
+  function cheapest(b, mix, maxP95, allowed = null) {
+    const front = routing(b, mix, 0, maxP95, allowed, maxP95).frontier, out = [], r12 = x => Math.round(x * 1e12) / 1e12; let i = 0, start = 0;
+    while (front.length) {
+      out.push({ ...front[i], from: start });
+      let next = null;
+      for (let j = i + 1; j < front.length; j++) { const at = (front[j].cost - front[i].cost) / (front[j].pass - front[i].pass); if (!next || r12(at) <= r12(next.at)) next = { at, j }; }
+      if (!next) break;
+      start = next.at; i = next.j;
+    }
+    return out;
+  }
+  const pickStep = (steps, wrongCost) => steps.filter(s => s.from <= wrongCost).pop() || null;
 
   /* ---------- the judge ---------- */
   const key = (v, c) => `${v}\u0000${c}`;
@@ -325,7 +361,7 @@ const Engine = (() => {
   /* ---------- decisions ---------- */
   const LEAD = "AI lead", ENG = "Engineer", SUP = "Support lead";
   const PERMISSIONS = { "policy.set": [LEAD], "override.request": [ENG, LEAD], "override.approve": [LEAD], "override.revoke": [LEAD], "label.set": [SUP, LEAD], "label.clear": [SUP, LEAD], "threshold.set": [LEAD],
-    "group.dismiss": [SUP, LEAD], "group.reopen": [SUP, LEAD], "group.move": [SUP, LEAD], "case.draft": [SUP, LEAD], "case.accept": [LEAD], "case.return": [LEAD, SUP], "route.save": [ENG, LEAD], "route.delete": [ENG, LEAD] };
+    "group.dismiss": [SUP, LEAD], "group.reopen": [SUP, LEAD], "group.move": [SUP, LEAD], "case.draft": [SUP, LEAD], "case.accept": [LEAD], "case.return": [LEAD, SUP], "route.save": [ENG, LEAD], "route.delete": [ENG, LEAD], "stakes.set": [LEAD] };
   class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
   const forbid = m => { throw new Refused(403, m); }, bad = m => { throw new Refused(409, m); }, none = () => { throw new Refused(404, "Not found."); };
   const text = (v, name, limit, empty = false) => (typeof v !== "string" || v.length > limit || !(empty || v.trim()) ? bad(`${name} must be text, up to ${limit} characters`) : v.trim());
@@ -373,6 +409,12 @@ const Engine = (() => {
       for (const k of Object.keys(DEFAULT_POLICY)) { next[k] = num(a[k], k, ...POLICY_LIMITS[k]); if (next[k] !== st.policy[k]) diff[k] = [st.policy[k], next[k]]; }
       st.policy = { ...next, version: st.policy.version + 1 };
       return ["policy", diff];
+    }
+    _stakes_set(st, _u, a) {
+      const next = {}, diff = {};
+      for (const k of ["volume", "wrong_cost"]) { next[k] = num(a[k], k.replace("_", " "), ...STAKES_LIMITS[k]); if (next[k] !== st.stakes[k]) diff[k] = [st.stakes[k], next[k]]; }
+      if (!Number.isInteger(next.volume)) bad("volume must be a whole number");
+      st.stakes = next; return ["stakes", diff];
     }
     _override_request(st, user, a) {
       const res = this.evaluate(a.candidate, undefined, null, st);
@@ -458,7 +500,7 @@ const Engine = (() => {
       if (st.overrides.some(o => o.candidate === a.id && (o.status === "requested" || (o.status === "active" && o.until > this.clock())))) bad("this route has an open override: close it first");
       delete st.routes[a.id]; return [a.id, {}]; }
   }
-  return { cdf, inv, paired, find, guardWorse, fisherDrop, mcnemar, holm, kappa, questionsNeeded, scoreOutput, parse, perCase, guardFails, summary, change, gate, blockers, routing, splitStats, calibration, labelQueue, words, cause, checkDraft,
+  return { cdf, inv, paired, find, guardWorse, impact, monthly, cheapest, pickStep, fisherDrop, mcnemar, holm, kappa, questionsNeeded, scoreOutput, parse, perCase, guardFails, summary, change, gate, blockers, routing, splitStats, calibration, labelQueue, words, cause, checkDraft,
     Workspace, Refused, PERMISSIONS, DEFAULT_POLICY, POLICY_LIMITS };
 })();
 if (typeof module !== "undefined") module.exports = Engine;

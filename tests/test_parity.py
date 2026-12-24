@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from evalkit import stakes
 from evalkit import workbench as wb
 from evalkit.platform.auth import Forbidden
 from evalkit.platform.store import Store
@@ -51,6 +52,8 @@ def scenario(b):
         ["maya", "group.dismiss", {"id": monthly["id"], "reason": "fixed"}], ["maya", "group.reopen", {"id": monthly["id"]}], ["maya", "group.reopen", {"id": monthly["id"]}],
         ["jun", "group.move", {"ids": leak["members"][:2], "to": "new"}], ["jun", "group.move", {"ids": leak["members"][2:3], "to": monthly["id"]}],
         ["jun", "group.move", {"ids": leak["members"][3:4], "to": None}], ["jun", "group.move", {"ids": ["p999"], "to": None}], ["jun", "group.move", {"ids": [], "to": None}],
+        ["theo", "stakes.set", {"volume": 1, "wrong_cost": 1}], ["maya", "stakes.set", {"volume": 90000, "wrong_cost": 2.5}], ["maya", "stakes.set", {"volume": 1.5, "wrong_cost": 2}],
+        ["maya", "stakes.set", {"volume": 0, "wrong_cost": 2}], ["maya", "stakes.set", {"volume": 10, "wrong_cost": -1}], ["maya", "stakes.set", {"volume": 10, "wrong_cost": True}],
         ["theo", "route.save", {"map": {"refunds": "v3-small"}}], ["theo", "route.save", {"map": ROUTE}], ["theo", "route.save", {"map": ROUTE}],
         ["theo", "override.request", {"candidate": "route-7", "reason": "r", "days": 1}], ["theo", "route.delete", {"id": "route-7"}], ["theo", "route.delete", {"id": "route-7"}],
         ["maya", "group.dismiss", {"id": leak["id"], "reason": "fixed"}], ["jun", "group.move", {"ids": monthly["members"][:1], "to": leak["id"]}],
@@ -96,6 +99,8 @@ def both():
     for floor, p95 in ((.97, 2600), (.95, 1200), (.999, 5000), (.9, 100)):
         asks["routing"].append([{s: r.randint(0, 40) for s in b["slices"]}, floor, p95])
     asks["routing"] += [[b["traffic"], .96, 3000, ["v1-large", "v3-small"]], [b["traffic"], .96, 3000, []]]
+    asks["impact"] = [[x, y, {s: r.randint(0, 9) for s in b["slices"]}, {"route-9": ROUTE}, .9] for x, y in pairs] + [["v11-large", "v3-small", b["traffic"], {}, .95]]
+    asks["cheapest"] = [[b["traffic"], 2600], [b["traffic"], 1200], [b["traffic"], 100], [{s: r.randint(0, 9) for s in b["slices"]}, 9000, ["v1-large", "v3-small"]]]
     drafts = [[{**DRAFT, "must_not_include": DRAFT["must_not_include"][:n], "must_include": m, "reference": ref}, c["members"]]
               for c in b["clusters"] for n in (0, 3) for m in ([], ["annual"]) for ref in (DRAFT["reference"], "Ask lea@example.org about 20%.", "Call 4111 1111 1111 1111")]
     finds = [["Kept for 35 days.", "5 days"], ["Kept for 35 days.", "35 days"], ["$20.50", "$20"], ["1,500 a month", "500"], ["a+b (c) 7", "(c) 7"], ["ŠTO 5", "što 5"]]
@@ -121,6 +126,13 @@ def test_gates_and_summaries(both):
 def test_routing(both):
     b, asks, js = both[0], both[3], both[-1]
     same([wb.routing(b, *a) for a in asks["routing"]], js["routing"])
+
+
+def test_the_price_of_a_wrong_answer(both):
+    b, asks, js = both[0], both[3], both[-1]
+    same([stakes.impact(b, *a) for a in asks["impact"]], js["impact"])
+    same([stakes.monthly(stakes.impact(b, *a), 4e4, 4) for a in asks["impact"]], js["monthly"])
+    same([stakes.cheapest(b, *a) for a in asks["cheapest"]], js["cheapest"])
 
 
 def test_judge_queue_and_causes(both):

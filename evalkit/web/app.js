@@ -26,6 +26,7 @@
   const rel = x => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(0)}%`;
   const usd = x => `$${x >= 100 ? Math.round(x).toLocaleString("en-US") : x.toFixed(2)}`;
   const cash = x => x >= 10 ? `$${Math.round(x).toLocaleString("en-US")}` : usd(x);
+  const price = x => x > 0 && x < .01 ? `$${+x.toPrecision(1)}` : usd(x), whole = x => Math.round(Math.abs(x)).toLocaleString("en-US"), signed = (x, f = cash) => `${x < 0 ? "−" : "+"}${f(Math.abs(x))}`;
   const ms = x => `${(x / 1000).toFixed(2)} s`;
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], two = n => String(n).padStart(2, "0");
   const date = t => { const d = new Date(t * 1000); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
@@ -42,7 +43,7 @@
   let D, B, WS, me, skew;
   const clock = () => Date.now() / 1000 + skew;
   const ui = { baseline: null, candidate: null, filter: "all", topic: "all", q: "", sel: null, trialA: 0, trialB: 0, open: false, group: null, groupOpen: false, checked: new Set(), form: null, line: null, reveal: null, skipped: [], tab: "activity", view: "answers", policy: null, asking: false,
-    mix: null, floor: .97, p95: 2600, volume: 40000, map: null };
+    mix: null, floor: .97, p95: 2600, stakes: null, map: null };
 
   function load(p) {
     D = p; B = p.bench; me = p.me; skew = p.now - Date.now() / 1000;
@@ -82,6 +83,8 @@
     document.body.append(h("div.toast", { id: "toast", role: "status" }, msg, undo && h("button", { onclick: () => { $("toast")?.remove(); undo(); } }, "Undo")));
     toastTimer = setTimeout(() => $("toast")?.remove(), 7000);
   }
+  const stakes = () => ui.stakes || WS.st.stakes;
+  const allIn = (x, k = stakes()) => k.volume * (x.cost + (1 - x.pass) * k.wrong_cost); // model and wrong answers, a month
   const may = a => WS.can(me, a);
   const name = u => (D.users[u] || {}).name || cap(u || "");
   const first = u => name(u).split(" ")[0];
@@ -173,11 +176,11 @@
         h("ul.list", null, gs.map(g => h("li", null, h("span.tile", { class: { grounding: "bad", pii: "bad" }[g.found] || "warn" }, h("b", { css: { "font-size": "15px" } }, g.rows.length)), h("div.grow", null, h("strong.clip", null, g.title), h("span.sub.clip", null, FOUND[g.found])), h("a.btn.small.icon", { href: `#production/${g.id}`, "aria-label": `Open: ${g.title}` }, icon("arrow-right"))))))));
   }
   function routeHero(live) {
-    const best = Engine.routing(B, ui.mix, ui.floor, ui.p95).best, now = Engine.splitStats(B, ui.mix, Object.fromEntries(B.slices.map(t => [t, live])));
-    if (!best) return h("section.card.hero", null, h("span.badge", null, icon("route"), "Routing"), h("h2", null, "No split keeps your limits"), h("button.btn", { onclick: () => go("routing") }, "Change limits", icon("arrow-right")));
+    const k = stakes(), best = Engine.pickStep(Engine.cheapest(B, ui.mix, ui.p95), k.wrong_cost), now = Engine.splitStats(B, ui.mix, Object.fromEntries(B.slices.map(t => [t, live])));
+    if (!best) return h("section.card.hero", null, h("span.badge", null, icon("route"), "Routing"), h("h2", null, "No split is fast enough"), h("button.btn", { onclick: () => go("routing") }, "Change limits", icon("arrow-right")));
     const [names] = [[...new Set(Object.values(best.map))]];
-    return h("section.card.hero", null, h("span.badge", null, icon("route"), "Cheapest safe split"), h("h2", { css: { "margin-top": "8px" } }, list(names.map(vname))), h("p.muted", null, `${pct(best.pass, 1)} right, today ${pct(now.pass, 1)}`),
-      h("p.big", { css: { margin: "auto 0 0", "padding-top": "14px" } }, cash(best.cost * ui.volume), h("small", null, `a month, not ${cash(now.cost * ui.volume)}`)), h("button.btn", { css: { "margin-top": "14px" }, onclick: () => go("routing") }, "See the split", icon("arrow-right")));
+    return h("section.card.hero", null, h("span.badge", null, icon("route"), "Cheapest all in"), h("h2", { css: { "margin-top": "8px" } }, names.length > 2 ? `${names.length} variants, split by topic` : list(names.map(vname))), h("p.muted", null, `${pct(best.pass, 1)} right, today ${pct(now.pass, 1)}. A wrong answer costs ${price(k.wrong_cost)}.`),
+      h("p.big", { css: { margin: "auto 0 0", "padding-top": "14px" } }, cash(allIn(best)), h("small", null, `a month, not ${cash(allIn(now))}`)), h("button.btn", { css: { "margin-top": "14px" }, onclick: () => go("routing", "cost") }, "See the split", icon("arrow-right")));
   }
   function needs() {
     const mine = [], st = WS.st, cal = Engine.calibration(B, st.labels, st.threshold), open = groupList().filter(g => !g.gone && !g.draft);
@@ -347,6 +350,7 @@
       fill(result, h("section.card.hero", { css: { "align-items": "stretch" } }, h("div.verdict", { role: "status" }, h("div.say", null, h("span.badge", null, icon(live ? "shield-check" : MARK[res.verdict]), dirty() ? "Trying limits" : "Verdict"), h("strong.big", null, live ? "Ships with an override" : STATUS[res.verdict]),
           h("p.muted", null, live ? `Until ${when(live.until)} UTC` : failing.length ? `Fails on ${names(failing)}` : open.length ? `Open: ${names(open)}` : "Every check passes"), failing.some(c => c.id === "guardrails" || res.checks[2].cases.length) ? h("button.btn.small", { onclick: () => worse(by.guardrails.status === "fail" ? "guardrails" : "") }, "See the answers", icon("arrow-right")) : null),
           h("div.trio", null, [["Pass rate", pts(o.mean)], ["Cost", rel(by.cost.value)], ["Slowest 5%", rel(by.p95.value)]].map(([k, v]) => h("div", null, h("b", null, v), h("span", null, k)))))),
+        ui.candidate !== ui.baseline && worth(p.confidence),
         card("list-checks", "Checks", null, h("ul.list", null, res.checks.map(c => h("li.check", null, h("span.tile", { class: TONE[c.status] }, icon(CICON[c.id])), h("div", { css: { "min-width": 0 } }, h("strong", null, CHECK[c.id]), h("span.sub", null, c.id === "judge" && c.status === "advisory" ? h("a", { href: "#judge" }, "Judge needs more labels") : c.id === "slices" && c.cases.length ? cap(list(c.cases)) : c.cases.length ? h("button.link", { onclick: () => worse(c.id) }, plural(c.cases.length, c.id === "guardrails" ? "attack" : "question")) : limit(c))),
           h("span", { title: limit(c) }, meter(used(c), { fail: "bad", unclear: "warn", advisory: "off", pass: "good" }[c.status])), h("span.val", null, value(c)), state(c.status))))),
         h("section.card", null, h("div.card-head", null, chip("target", "Change by topic"), h("div.legend.end", null, h("span", null, "Points, with the likely range"))), forest(res, p),
@@ -362,6 +366,15 @@
         return h("label.limit", null, label, b, h("input", { id: `l-${k}`, type: "range", min: Math.min(lo, WS.st.policy[k]), max: Math.max(hi, WS.st.policy[k]), step, value: limits()[k], oninput: e => { ui.policy = { ...Object.fromEntries(Object.keys(LIMIT).map(x => [x, limits()[x]])), [k]: +e.target.value }; b.textContent = f(+e.target.value); draw(); } }));
       }), foot))));
     draw();
+  }
+  /* the same decision in money: what the model saves against what the extra wrong answers cost */
+  function worth(confidence) {
+    const k = stakes(), i = Engine.impact(B, ui.baseline, ui.candidate, B.traffic, WS.st.routes, confidence), m = Engine.monthly(i, k.volume, k.wrong_cost), wrong = m.wrong * k.wrong_cost, top = Math.max(Math.abs(m.model), Math.abs(wrong)) || 1, at = i.break_even;
+    const lo = k.volume * i.extra_lo, hi = k.volume * i.extra_hi, line = (label, note, v) => h("li", null, h("span", null, h("strong", null, label), h("span.sub.num", null, note)), meter(Math.abs(v) / top, v > 0 ? "bad" : "good"), h("b.r", null, signed(v)));
+    return h("section.card", null, h("div.card-head", null, chip("coins", "In money, a month"), h("a.btn.small.end", { href: "#routing/cost" }, `${price(k.wrong_cost)} a wrong answer`)),
+      h("div.worth", null, h("div", null, h("p.big", { class: m.net < 0 ? "lose" : "win" }, cash(Math.abs(m.net)), h("small.muted", null, m.net < 0 ? "more, all in" : "saved, all in")),
+        h("p.muted", null, i.kind === "trade" ? [i.saving > 0 ? "Pays off below " : "Pays off above ", h("b.ink", null, price(at.at)), " a wrong answer"] : i.kind === "gain" ? "Better on both sides" : i.kind === "loss" ? "Worse on both sides" : "No difference")),
+        h("ul.money", null, line("Model", `${price(Math.abs(i.saving) * 1000)} ${i.saving >= 0 ? "less" : "more"} per 1,000`, -m.model), line("Wrong answers", `${signed(m.wrong, whole)}, likely ${signed(lo, whole)} to ${signed(hi, whole)}`, wrong))));
   }
   function forest(res, p) {
     const rows = [{ slice: "all", ...res.overall, status: res.checks[2].status }, ...res.slices], H = 36, top = 4, h0 = top + rows.length * H, color = { pass: "#0d9488", unclear: "#c98514", fail: "#d1365a" };
@@ -513,13 +526,14 @@
 
   /* ---------- routing ---------- */
   function routing(root) {
-    const live = B.variants[0].id, out = h("section.card.hero", { css: { "align-items": "stretch" } }), table = h("div"), chart = h("div"), notes = h("div");
+    const live = B.variants[0].id, out = h("section.card.hero", { css: { "align-items": "stretch" } }), table = h("div"), chart = h("div"), notes = h("div"), cost = h("section.card", { id: "cost" });
     const draw = () => {
+      ribbon(cost, draw);
       const r = Engine.routing(B, ui.mix, ui.floor, ui.p95), manual = !!ui.map, map = ui.map || r.best?.map;
       const now = Engine.splitStats(B, ui.mix, Object.fromEntries(B.slices.map(t => [t, live]))), cur = map && Engine.splitStats(B, ui.mix, map), total = B.slices.reduce((t, x) => t + ui.mix[x], 0) || 1;
       const pcs = Object.fromEntries(r.safe.map(v => [v, Engine.perCase(B, v)])), cell = (v, t) => { const xs = B.cases.filter(c => c.slice === t).map(c => pcs[v][c.id]).filter(Boolean); return { pass: xs.reduce((a, x) => a + x.pass / x.n, 0) / xs.length, cost: xs.reduce((a, x) => a + x.cost, 0) / xs.length }; };
       const saved = map && Object.entries(WS.st.routes).find(([, m]) => B.slices.every(t => m[t] === map[t])), left = B.variants.filter(v => !r.safe.includes(v.id));
-      fill(out, cur ? h("div.verdict", null, h("div.say", null, h("span.badge", null, icon("route"), manual ? "Your split" : "Cheapest split"), h("p.big", null, cash(cur.cost * ui.volume), h("small", null, `a month, today ${cash(now.cost * ui.volume)}`)),
+      fill(out, cur ? h("div.verdict", null, h("div.say", null, h("span.badge", null, icon("route"), manual ? "Your split" : "Cheapest split"), h("p.big", null, cash(cur.cost * stakes().volume), h("small", null, `a month, today ${cash(now.cost * stakes().volume)}`)),
           h("div.row", null, saved ? [h("button.btn", { onclick: () => { ui.candidate = saved[0]; ui.baseline = live; go("gate", saved[0]); } }, `Check ${routeName(saved[0])} in the gate`, icon("arrow-right")), may("route.delete") && h("button.btn.ghost", { onclick: () => act("route.delete", { id: saved[0] }, "Route deleted", ["route.save", { map }]).then(render) }, icon("trash-2"), "Delete")]
             : h("button.btn", { disabled: !may("route.save") || new Set(Object.values(map)).size < 2, title: may("route.save") ? null : "An engineer or the AI lead can save routes", onclick: () => act("route.save", { map }, "Route saved").then(render) }, icon("plus"), "Save route"), manual && h("button.btn.ghost", { onclick: () => { ui.map = null; draw(); } }, icon("rotate-ccw"), "Back to the cheapest"))),
         h("div.trio", null, h("div", null, h("b", null, pct(cur.pass, 1)), h("span", null, cur.pass < ui.floor - 1e-9 ? "Pass rate, too low" : "Pass rate")), manual ? null : h("div", { title: "The split is chosen on half of the questions and scored on the other half" }, h("b", null, pct(r.held_out, 1)), h("span", null, "On unseen questions")), h("div", null, h("b", null, ms(cur.p95)), h("span", null, cur.p95 > ui.p95 ? "Slowest 5%, too slow" : "Slowest 5%"))))
@@ -531,10 +545,28 @@
       fill(notes, left.length ? h("div.row", { css: { gap: "8px", padding: "14px 24px", "border-top": "1px solid var(--line)" } }, h("span.muted.sm", null, "Left out, attacks get through"), left.map(v => badge("bad", vname(v.id)))) : null);
     };
     const slider = (id, label, min, max, step, get, set, f) => { const b = h("b", null, f(get())); return h("label.limit", null, label, b, h("input", { id, type: "range", min, max, step, value: get(), oninput: e => { set(+e.target.value); ui.map = null; b.textContent = f(get()); draw(); } })); };
-    fill(root, heading("Routing", null), h("div.grid.g-side", null, h("div.stack", null, out, h("section.card.flush", null, h("div.card-head", null, chip("layers", "Topics")), table, notes)),
+    fill(root, heading("Routing", null), h("div.grid.g-side", null, h("div.stack", null, out, h("section.card.flush", null, h("div.card-head", null, chip("layers", "Topics")), table, notes), cost),
       h("div.stack", null, h("section.card.stack", { css: { gap: "16px" } }, h("div", null, chip("sliders-horizontal", "Keep")), slider("k-floor", "Pass rate at least", .85, 1, .005, () => ui.floor, v => { ui.floor = v; }, v => pct(v, 1)), slider("k-p95", "Slowest 5% under", 800, 3000, 50, () => ui.p95, v => { ui.p95 = v; }, ms),
-        h("label.lab", null, "Answers a month", h("input.in", { id: "volume", type: "number", min: 1, max: 1e8, step: 1000, value: ui.volume, onchange: e => { ui.volume = Math.max(1, Math.min(1e8, Math.round(+e.target.value || 1))); e.target.value = ui.volume; draw(); } }))), h("section.card", null, h("div.card-head", null, chip("coins", "Cost and pass rate")), chart))));
+        ), h("section.card", null, h("div.card-head", null, chip("coins", "Cost and pass rate")), chart))));
     draw();
+    if (here()[1][0] === "cost" && !ui.shown) { ui.shown = true; requestAnimationFrame(() => cost.scrollIntoView({ block: "center" })); }
+  }
+  /* which split is cheapest all in, for every price of a wrong answer */
+  const HUES = ["#1e3a8a", "#6d8fe0", "#b7791f", "#7c5cc4", "#14b8a6"];
+  function ribbon(el, redraw) {
+    const steps = Engine.cheapest(B, ui.mix, ui.p95), k = stakes(), saved = WS.st.stakes, dirty = k.volume !== saved.volume || k.wrong_cost !== saved.wrong_cost, now = Engine.pickStep(steps, k.wrong_cost), focus = document.activeElement?.id;
+    const total = B.slices.reduce((t, x) => t + ui.mix[x], 0) || 1, hue = v => HUES[B.variants.findIndex(x => x.id === v) % HUES.length], used = [...new Set(steps.flatMap(x => Object.values(x.map)))];
+    const LO = .001, HI = 100, at = p => Math.log(Math.min(HI, Math.max(LO, p)) / LO) / Math.log(HI / LO), set = (key, v) => { ui.stakes = { ...k, [key]: v }; redraw(); };
+    const strip = x => h("span.strip", { role: "img", "aria-label": B.slices.map(t => `${cap(t)}: ${vname(x.map[t])}`).join(", ") }, B.slices.filter(t => ui.mix[t] > 0).map(t => h("i", { title: `${cap(t)}: ${vname(x.map[t])}`, css: { "flex-grow": ui.mix[t] / total, background: hue(x.map[t]) } })));
+    const range = (x, i) => !i ? (steps[1] ? `Up to ${price(steps[1].from)}` : "Any price") : steps[i + 1] ? `${price(x.from)} to ${price(steps[i + 1].from)}` : `From ${price(x.from)}`;
+    fill(el, h("div.card-head", null, chip("coins", "What a wrong answer costs"), h("div.legend.end", null, used.map(v => h("span", null, h("span.dot", { css: { background: hue(v) } }), vname(v))))),
+      h("div.stakes", null, h("label.lab", null, "A wrong answer costs, $", h("input.in", { id: "wrong-cost", type: "number", min: 0, max: 10000, step: "any", value: k.wrong_cost, onchange: e => set("wrong_cost", Math.max(0, Math.min(10000, +e.target.value || 0))) })), h("label.lab", null, "Answers a month", h("input.in", { id: "volume", type: "number", min: 1, max: 1e8, step: 1, value: k.volume, onchange: e => set("volume", Math.max(1, Math.min(1e8, Math.round(+e.target.value || 1)))) })),
+        dirty ? h("div.row", null, btn(null, "Save", { id: "stakes-save", disabled: !may("stakes.set"), title: may("stakes.set") ? null : "Only the AI lead can set the price", onclick: () => act("stakes.set", { ...k }, "Price saved").then(ok => { if (ok) ui.stakes = null; render(); }) }, "primary"), btn("rotate-ccw", "Reset", { onclick: () => { ui.stakes = null; render(); } })) : null),
+      !steps.length ? h("p.muted", null, "No split is fast enough.") : [h("div.ribbon", null, steps.map((x, i) => h("button", { "aria-label": `${range(x, i)} a wrong answer`, "aria-pressed": String(x === now), title: range(x, i), css: { left: `${at(x.from) * 100}%`, width: `${((steps[i + 1] ? at(steps[i + 1].from) : 1) - at(x.from)) * 100}%` }, onclick: () => set("wrong_cost", +(i === steps.length - 1 ? Math.max(x.from * 1.2, 1) : i ? Math.sqrt(x.from * steps[i + 1].from) : steps[1].from / 2).toPrecision(2)) }, strip(x))), h("span.pin", { "aria-hidden": "true", css: { left: `${at(k.wrong_cost) * 100}%` } }, h("b", null, price(k.wrong_cost)))),
+        h("div.ribbon-axis", { "aria-hidden": "true" }, [.01, .1, 1, 10].map(p => h("span", { css: { left: `${at(p) * 100}%` } }, p < 1 ? usd(p) : `$${p}`))),
+        h("div.scroll.steps", null, h("table", null, h("thead", null, h("tr", null, ["Cheapest when it costs", "Split by topic", "Pass rate", "Wrong a month", "Model", "All in"].map(x => h("th", { scope: "col" }, x)), h("th", null, h("span.sr", null, "Use")))), h("tbody", null, steps.map((x, i) => h("tr", { class: x === now ? "on" : "" }, h("th", { scope: "row" }, range(x, i)), h("td", null, strip(x)), h("td.num", null, pct(x.pass, 1)), h("td.num", null, whole(k.volume * (1 - x.pass))), h("td.num", null, cash(k.volume * x.cost)), h("td.num", null, h("b", null, cash(allIn(x, k)))),
+          h("td", null, btn(null, "Use", { "aria-label": `Use the split for ${range(x, i)}`, onclick: () => { ui.map = { ...x.map }; redraw(); window.scrollTo({ top: 0 }); } }, "small")))))))]);
+    if (focus && el.querySelector(`#${CSS.escape(focus)}`)) $(focus).focus({ preventScroll: true });
   }
   function frontier(r, cur, now) {
     const H = 240, L = 40, Bm = 40, all = r.frontier.concat(r.singles), maxC = Math.max(...all.map(p => p.cost), now.cost, cur?.cost || 0) * 1.12 || 1, lo = Math.min(...all.map(p => p.pass), cur?.pass ?? 1, ui.floor) - .01, y = p => 10 + (1 - p) / (1 - lo) * (H - Bm - 10);
@@ -549,9 +581,9 @@
   }
 
   /* ---------- settings ---------- */
-  const ACTION = { "policy.set": "changed the limits", "override.request": "asked for an override", "override.approve": "approved an override", "override.revoke": "closed an override", "label.set": "labelled an answer", "label.clear": "removed a label", "threshold.set": "moved the judge's pass line", "group.dismiss": "dismissed a failure group", "group.reopen": "reopened a failure group", "group.move": "moved failures", "case.draft": "wrote an eval case", "case.accept": "added an eval case", "case.return": "returned an eval case", "route.save": "saved a route", "route.delete": "deleted a route", refused: "was refused",
+  const ACTION = { "policy.set": "changed the limits", "override.request": "asked for an override", "override.approve": "approved an override", "override.revoke": "closed an override", "label.set": "labelled an answer", "label.clear": "removed a label", "threshold.set": "moved the judge's pass line", "group.dismiss": "dismissed a failure group", "group.reopen": "reopened a failure group", "group.move": "moved failures", "case.draft": "wrote an eval case", "case.accept": "added an eval case", "case.return": "returned an eval case", "route.save": "saved a route", "route.delete": "deleted a route", "stakes.set": "set the price of a wrong answer", refused: "was refused",
     "pr.opened": "opened a pull request", "gate.passed": "passed a pull request", "gate.failed": "blocked a pull request", "baseline.accepted": "accepted a baseline", deployed: "deployed", "kb.published": "published a help article", "candidate.created": "found a failing answer", "candidate.confirmed": "wrote the expected answer", "case.updated": "updated an eval case", "alert.opened": "opened an alert", "alert.closed": "closed an alert", "setting.changed": "changed a setting", "job.dead": "gave up on a job", "job.retry": "retried a job", "job.drop": "dropped a job" };
-  const CAN = { "policy.set": "Change the limits", "override.request": "Ask for an override", "override.approve": "Approve an override", "override.revoke": "Close an override", "label.set": "Label answers", "label.clear": "Remove their labels", "threshold.set": "Move the judge's pass line", "group.dismiss": "Dismiss a failure group", "group.reopen": "Reopen a failure group", "group.move": "Move failures", "case.draft": "Write an eval case", "case.accept": "Add an eval case", "case.return": "Return an eval case", "route.save": "Save a route", "route.delete": "Delete a route" };
+  const CAN = { "policy.set": "Change the limits", "override.request": "Ask for an override", "override.approve": "Approve an override", "override.revoke": "Close an override", "label.set": "Label answers", "label.clear": "Remove their labels", "threshold.set": "Move the judge's pass line", "group.dismiss": "Dismiss a failure group", "group.reopen": "Reopen a failure group", "group.move": "Move failures", "case.draft": "Write an eval case", "case.accept": "Add an eval case", "case.return": "Return an eval case", "route.save": "Save a route", "route.delete": "Delete a route", "stakes.set": "Set the price of a wrong answer" };
   function settings(root) {
     const S = D.service, tabs = { activity: ["Activity", "history"], monitoring: ["Monitoring", "activity"], jobs: ["Jobs", "briefcase"], access: ["Access", "key-round"], integrations: ["Integrations", "plug"] };
     if (D.live && ui.fresh !== location.hash + me) { ui.fresh = location.hash + me; api("GET", "/api/workspace").then(p => { D.service = p.service; WS.log = p.activity.slice().reverse(); if (here()[0] === "settings") render(); }).catch(() => 0); }
@@ -585,7 +617,7 @@
     }
     render();
   }
-  window.addEventListener("hashchange", () => { if (D) { ui.groupOpen = ui.groupOpen && here()[0] === "production"; ui.open = ui.open && here()[0] === "compare"; ui.keys = null; render(); } });
+  window.addEventListener("hashchange", () => { if (D) { ui.groupOpen = ui.groupOpen && here()[0] === "production"; ui.open = ui.open && here()[0] === "compare"; ui.keys = null; ui.shown = false; render(); } });
   document.body.prepend(defs());
   start();
 })();

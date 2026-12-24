@@ -226,8 +226,8 @@ def make_app(svc, secret=None, sessions=None, deploy_secret=None, help_center_se
 
     @app.get("/api/workspace/decisions/{candidate}")
     def decision(candidate: str, _user: str = Caller):
-        """For the deploy pipeline: may this variant or route ship right now?"""
-        return guard(desk.decision, candidate)
+        """For the deploy pipeline: may this variant or route ship right now, and what does it cost all in?"""
+        return {**guard(desk.decision, candidate), "impact": guard(desk.impact, candidate)}
 
     @app.post("/api/workspace/{action}")
     def decide(action: str, body: dict = Body(...), user: str = Caller):

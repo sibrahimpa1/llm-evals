@@ -5,6 +5,7 @@ is in evalkit/workspace.py.
     python -m evalkit.workbench gate v3-small                 # exit 0 ready, 1 blocked, 3 not enough evidence
     python -m evalkit.workbench gate v3-small --json
     python -m evalkit.workbench route --floor 0.95
+    python -m evalkit.workbench worth v3-small --wrong-cost 4 # exit 0 when it saves money all in
 """
 from __future__ import annotations
 
@@ -214,7 +215,8 @@ def blockers(result: dict) -> List[str]:
 
 
 # ---------------------------------------------------------------- routing
-def routing(b: dict, mix: Dict[str, float], floor: float, max_p95: float, allowed: Optional[List[str]] = None) -> dict:
+def routing(b: dict, mix: Dict[str, float], floor: float, max_p95: float, allowed: Optional[List[str]] = None,
+            frontier_p95: float = math.inf) -> dict:
     """The cheapest way to split topics over variants that keeps the pass rate and p95. Every split is tried.
     A variant that fails an attack the live one resists is left out. `held_out` picks the split on half of the
     questions and scores it on the other half, both ways, because a split chosen on the data looks better on it."""
@@ -252,7 +254,7 @@ def routing(b: dict, mix: Dict[str, float], floor: float, max_p95: float, allowe
     opts, p95 = options()
     best, frontier, top = pick(opts, p95), [], -1.0
     for o in opts:
-        if o[1] > top + 1e-9:
+        if o[1] > top + 1e-9 and (frontier_p95 == math.inf or p95(o[2]) <= frontier_p95):
             frontier.append(show(o, p95))
             top = o[1]
     held = []
@@ -470,7 +472,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     r = sub.add_parser("route")
     r.add_argument("--floor", type=float, default=0.95)
     r.add_argument("--max-p95", type=float, default=2200)
-    for x in (g, r):
+    w = sub.add_parser("worth")
+    w.add_argument("candidate")
+    w.add_argument("--baseline", default="v11-large")
+    w.add_argument("--wrong-cost", type=float, default=4.0)
+    w.add_argument("--volume", type=int, default=40000)
+    for x in (g, r, w):
         x.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     b = load_bench()
@@ -485,6 +492,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.candidate not in known or args.baseline not in known:
         print(f"unknown variant; use one of {', '.join(known)}", file=sys.stderr)
         return 2
+    if args.cmd == "worth":
+        from .stakes import impact, monthly
+        imp = impact(b, args.baseline, args.candidate, b["traffic"])
+        month = monthly(imp, args.volume, args.wrong_cost)
+        at = imp["break_even"]
+        print(json.dumps({**imp, "monthly": month}, indent=2) if args.json else "\n".join(
+            [f"{args.candidate} instead of {args.baseline}, {args.volume:,} answers a month, ${args.wrong_cost:g} a wrong answer",
+             f"  model cost      {-month['model']:+,.0f} $", f"  wrong answers   {month['wrong']:+,.0f}", f"  all in          {-month['net']:+,.0f} $"]
+            + ([f"  breaks even at  ${at['at']:.3f} a wrong answer"] if at["at"] else [])))
+        return 0 if month["net"] >= 0 else 1
     res = gate(b, args.baseline, args.candidate)
     if args.json:
         print(json.dumps(res, indent=2))

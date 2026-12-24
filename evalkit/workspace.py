@@ -12,6 +12,7 @@ from typing import Dict, List
 
 from .platform.audit import Audit
 from .platform.auth import Forbidden, Roles
+from .stakes import DEFAULT_STAKES, STAKES_LIMITS, impact, monthly
 from .workbench import DEFAULT_POLICY, POLICY_LIMITS, blockers, calibration, check_draft, gate, load_bench
 
 LEAD, ENG, SUP, ADM = "AI lead", "Engineer", "Support lead", "Admin"
@@ -20,7 +21,7 @@ PERMISSIONS = {
     "label.set": [SUP, LEAD], "label.clear": [SUP, LEAD], "threshold.set": [LEAD],
     "group.dismiss": [SUP, LEAD], "group.reopen": [SUP, LEAD], "group.move": [SUP, LEAD],
     "case.draft": [SUP, LEAD], "case.accept": [LEAD], "case.return": [LEAD, SUP],
-    "route.save": [ENG, LEAD], "route.delete": [ENG, LEAD],
+    "route.save": [ENG, LEAD], "route.delete": [ENG, LEAD], "stakes.set": [LEAD],
 }
 DAY = 86400
 DISMISS = ("not a failure", "fixed", "will not fix")
@@ -34,7 +35,7 @@ def text(value, name: str, limit: int, empty: bool = False) -> str:
 
 def number(value, name: str, lo: float, hi: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-        raise ValueError(f"{name} must be from {lo:g} to {hi:g}")
+        raise ValueError("{} must be from {} to {}".format(name, *(int(x) if x == int(x) else f"{x:g}" for x in (lo, hi))))
     return value
 
 
@@ -55,7 +56,7 @@ class Workspace:
 
     # ---------------------------------------------------------------- reads
     def state(self) -> dict:
-        return {k: v for k, v in self.s.get("workspace", "state").items() if not k.startswith("_")}
+        return {"stakes": dict(DEFAULT_STAKES), **{k: v for k, v in self.s.get("workspace", "state").items() if not k.startswith("_")}}
 
     def cases(self, st: dict) -> List[dict]:
         return self.b["cases"] + [d["case"] for d in st["drafts"] if d["status"] == "accepted"]
@@ -87,6 +88,13 @@ class Workspace:
         live = next((o for o in st["overrides"] if o["candidate"] == candidate and o["status"] == "active" and o["until"] > now and o["evidence"] == ev), None)
         return {"verdict": res["verdict"], "ships": res["verdict"] == "ready" or live is not None, "override": live and live["id"], "blockers": blockers(res)}
 
+    def impact(self, candidate: str) -> dict:
+        """What shipping it instead of the live variant means in a month, at the price set for a wrong answer."""
+        st = self.state()
+        self._variant(st, candidate)
+        money = impact(self.b, self.b["variants"][0]["id"], candidate, self.b["traffic"], st["routes"], st["policy"]["confidence"])
+        return {**money, **st["stakes"], "monthly": monthly(money, **st["stakes"])}
+
     def _variant(self, st: dict, vid) -> None:
         if vid not in st["routes"] and vid not in {v["id"] for v in self.b["variants"]}:
             raise KeyError(vid)
@@ -115,6 +123,13 @@ class Workspace:
         old = {k: st["policy"][k] for k in DEFAULT_POLICY}
         st["policy"] = {**new, "version": st["policy"]["version"] + 1}
         return "policy", {k: [old[k], new[k]] for k in new if old[k] != new[k]}
+
+    def _stakes_set(self, st, user, a):
+        new = {k: number(a.get(k), k.replace("_", " "), *STAKES_LIMITS[k]) for k in DEFAULT_STAKES}
+        if int(new["volume"]) != new["volume"]:
+            raise ValueError("volume must be a whole number")
+        new["volume"], old, st["stakes"] = int(new["volume"]), st["stakes"], new
+        return "stakes", {k: [old[k], new[k]] for k in new if old[k] != new[k]}
 
     def _override_request(self, st, user, a):
         cand = a.get("candidate")

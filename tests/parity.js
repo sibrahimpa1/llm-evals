@@ -15,5 +15,8 @@ out.steps = scenario.map(([user, action, args, wait]) => {
   clock += wait || 0;
   try { ws.apply(user, action, args); return ["ok", structuredClone(ws.st)]; } catch (e) { if (!e.status) throw e; return [e.status, e.message]; }
 });
+out.impact = asks.impact.map(a => E.impact(b, ...a));
+out.monthly = out.impact.map(i => E.monthly(i, 4e4, 4));
+out.cheapest = asks.cheapest.map(a => E.cheapest(b, ...a));
 out.finds = finds.map(([a, p]) => E.find(a, p) >= 0);
 console.log(JSON.stringify(out));

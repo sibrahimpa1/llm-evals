@@ -15,10 +15,13 @@ An evaluation workbench for an AI support assistant: compare prompt and model va
 - **Production.** Failures are grouped, dated against deploys and help-center edits, and drafted into an eval case. The case has to catch the failures it came from, and a second person adds it. A critical case holds the gate until it has been run.
 - **Judge.** Compares the LLM judge with human labels, corrects its pass rates for its known errors, and queues the most useful answers to label next. The judge counts in the gate only when agreement is high enough.
 - **Routing.** Finds the cheapest split of topics over variants that keeps a pass rate and a latency limit, and scores it on questions it was not chosen on. A saved route goes through the same gate.
+- **What a wrong answer costs.** Set the price of a wrong answer and see which split is cheapest once wrong answers count, and the price at which that changes. The gate shows the same decision in money: what a cheaper model saves, what its extra wrong answers cost with the likely range, and where the two break even.
 
 | Compare | Gate | Production |
 |---|---|---|
 | ![Two answers to one question side by side](docs/screenshots/compare.png) | ![Release gate with the likely range for each topic](docs/screenshots/gate.png) | ![A failure group with the edit that started it](docs/screenshots/production.png) |
+
+![The cheapest split for every price of a wrong answer](docs/screenshots/cost.png)
 
 ## Run it
 
@@ -34,6 +37,7 @@ From the command line, for example in a deploy pipeline:
 ```bash
 python -m evalkit.workbench gate v3-small        # exit 0 ready, 1 blocked, 3 not enough evidence
 python -m evalkit.workbench route --floor 0.97   # the cheapest split that keeps 97%
+python -m evalkit.workbench worth v3-small --wrong-cost 4   # exit 0 when it saves money all in
 ```
 
 The harness underneath runs offline on sample replies, or live when the keys in `.env.example` are set:
@@ -80,6 +84,7 @@ Security and recovery, each covered in `tests/test_hardening.py` or `tests/test_
 ## Limits
 
 - All data is synthetic, and `tools/make_workbench.py` rebuilds it byte for byte. The variants, prices and latencies are illustrative, not measurements of real models.
+- The price of a wrong answer is your own estimate; the $4 and 40,000 answers a month in the demo are placeholders. Every wrong answer counts the same, whatever the topic. The splits are scored on the questions they were chosen on, so expect a little less in production.
 - In the public demo, decisions stay in the open tab and are gone after a reload. The service keeps them.
 - The workbench reads sample trials from `data/workbench`. The runner does not write there yet, so new live runs do not show up in Compare by themselves.
 - GitHub, Slack and the conversation log have live clients, but only the mocks have been exercised.
