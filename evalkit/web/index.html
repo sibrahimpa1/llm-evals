@@ -6,15 +6,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Compare LLM variants, decide what ships, and turn production failures into eval cases.">
 <title>Plumbline</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0v11' stroke='%2317201f' stroke-width='2'/%3E%3Cpath d='M7 11h10l-2 6-3 6-3-6z' fill='%230a5a69'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#f1f6f9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='1' y2='1'%3E%3Cstop stop-color='%231e3a8a'/%3E%3Cstop offset='1' stop-color='%230d9488'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='24' height='24' rx='7' fill='url(%23g)'/%3E%3Cg transform='matrix(.68 0 0 .68 3.84 3.84)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v18m7-13 3 8a5 5 0 0 1-6 0zV7M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1M5 8l3 8a5 5 0 0 1-6 0zV7M7 21h10'/%3E%3C/g%3E%3C/svg%3E">
 <style>{{css}}</style>
 </head>
 <body>
-<div id="app">
 <a class="skip" href="#main">Skip to content</a>
-<header class="bar" id="bar"></header>
+<header class="topbar" id="bar"></header>
 <main id="main" tabindex="-1"><noscript>Plumbline needs JavaScript.</noscript></main>
-</div>
+<footer class="foot" id="foot"></footer>
 <script type="application/json" id="data">{{data}}</script>
 <script>{{engine}}</script>
 <script>{{app}}</script>

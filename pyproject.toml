@@ -21,4 +21,4 @@ testpaths = ["tests"]
 packages = ["evalkit", "evalkit.platform"]
 
 [tool.setuptools.package-data]
-evalkit = ["web/*"]
+evalkit = ["web/*", "web/fonts/*"]

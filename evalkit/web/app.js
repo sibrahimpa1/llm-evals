@@ -9,6 +9,7 @@
     for (const [k, v] of Object.entries(props || {})) {
       if (v == null || v === false) continue;
       if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k === "css") for (const [p, x] of Object.entries(v)) el.style.setProperty(p, x);
       else if (k === "class") el.className += ` ${v}`; else if (k === "value" || k === "checked") el[k] = v;
       else el.setAttribute(k, v === true ? "" : v);
     }
@@ -17,12 +18,14 @@
     return el;
   }
   const s = (tag, props, ...kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(props || {})) if (v != null) el.setAttribute(k, v); return put(el, kids); };
+  const icon = n => s("svg", { class: "i", viewBox: "0 0 24 24", "aria-hidden": "true" }, ICONS[n].map(([t, a]) => s(t, a)));
   const $ = id => document.getElementById(id);
   const fill = (el, ...kids) => { el.replaceChildren(); return put(el, kids); };
   const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`;
   const pts = x => { const v = (x * 100).toFixed(1); return `${v === "-0.0" || v === "0.0" ? "0.0" : (x > 0 ? "+" : "−") + v.replace("-", "")} pts`; };
   const rel = x => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(0)}%`;
   const usd = x => `$${x >= 100 ? Math.round(x).toLocaleString("en-US") : x.toFixed(2)}`;
+  const cash = x => x >= 10 ? `$${Math.round(x).toLocaleString("en-US")}` : usd(x);
   const ms = x => `${(x / 1000).toFixed(2)} s`;
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], two = n => String(n).padStart(2, "0");
   const date = t => { const d = new Date(t * 1000); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
@@ -38,7 +41,7 @@
   const boot = JSON.parse($("data").textContent);
   let D, B, WS, me, skew;
   const clock = () => Date.now() / 1000 + skew;
-  const ui = { baseline: null, candidate: null, filter: "all", topic: "all", q: "", sel: null, trialA: 0, trialB: 0, open: false, group: null, groupOpen: false, checked: new Set(), form: null, line: null, reveal: null, skipped: [], tab: "activity", policy: null, asking: false,
+  const ui = { baseline: null, candidate: null, filter: "all", topic: "all", q: "", sel: null, trialA: 0, trialB: 0, open: false, group: null, groupOpen: false, checked: new Set(), form: null, line: null, reveal: null, skipped: [], tab: "activity", view: "answers", policy: null, asking: false,
     mix: null, floor: .97, p95: 2600, volume: 40000, map: null };
 
   function load(p) {
@@ -79,99 +82,199 @@
   const routeName = id => `Route ${"ABCDEF"[Object.keys(WS.st.routes).indexOf(id)] ?? ""}`;
   const vname = id => { const v = B.variants.find(x => x.id === id); return v ? `${v.name}, ${v.model}` : id in WS.st.routes ? routeName(id) : "Deleted route"; };
   const columns = () => B.variants.map(v => v.id).concat(Object.keys(WS.st.routes));
-  const variantSelect = (id, value, onchange) => h("select", { id, value, onchange: e => onchange(e.target.value) }, columns().map(v => h("option", { value: v }, vname(v) + (v === B.variants[0].id ? " (live)" : ""))));
+  const variantSelect = (id, value, label, onchange) => h("select.in", { id, value, "aria-label": label, onchange: e => onchange(e.target.value) }, columns().map(v => h("option", { value: v }, vname(v) + (v === B.variants[0].id ? " (live)" : ""))));
   function fixPicks() { for (const k of ["baseline", "candidate"]) if (!WS.known(ui[k])) ui[k] = k === "baseline" ? B.variants[0].id : "v3-small"; }
 
+  /* ---------- pieces every view uses ---------- */
+  const badge = (kind, text, ic) => h("span.badge", { class: kind }, ic && icon(ic), text);
+  const TONE = { pass: "good", ready: "good", fail: "bad", blocked: "bad", unclear: "warn", advisory: "off" }, MARK = { pass: "check", ready: "check", fail: "x", blocked: "x", unclear: "circle-alert" };
+  const state = (st, text) => badge(TONE[st], text || STATUS[st], MARK[st]);
+  const chip = (ic, text) => h("h2.chip", null, h("span.ico", null, icon(ic)), text);
+  const card = (ic, title, end, ...body) => h("section.card.flush", null, h("div.card-head", null, chip(ic, title), end), body);
+  const btn = (ic, text, props, cls = "") => h("button.btn", { ...props, class: cls }, ic && icon(ic), text);
+  const heading = (title, sub, ...end) => h("div.head", null, h("div.grow", null, h("h1", null, title), sub && h("p", null, sub)), end);
+  const meter = (share, cls) => h("span.meter", { class: cls }, h("i", { css: { "--w": `${Math.max(0, Math.min(1, share)) * 100}%` } }));
+  const empty = (text, ...kids) => h("div.none", null, h("span.tile.off", null, icon("inbox")), h("p", null, text), kids);
+  /* a ring: a share of the whole, or one arc per trial */
+  function dial(size, inside, { share, trials, tone = "a", label }) {
+    const w = size > 90 ? 9 : 7, r = (size - w) / 2, c = size / 2, len = 2 * Math.PI * r, ring = (props) => s("circle", { cx: c, cy: c, r, fill: "none", "stroke-width": w, ...props });
+    const gap = trials && trials.length > 1 ? w + 4 : 0, arc = trials && len / trials.length;
+    return h("div.dial", { role: "img", "aria-label": label }, s("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}` },
+      trials ? trials.map((ok, i) => ring({ stroke: ok ? `url(#g-${tone})` : "#e0405f", "stroke-linecap": "round", "stroke-dasharray": `${arc - gap} ${len - arc + gap}`, "stroke-dashoffset": -(i * arc + gap / 2) }))
+        : [ring({ stroke: "var(--track)" }), share > 0 && ring({ stroke: `url(#g-${tone})`, "stroke-linecap": share < 1 ? "round" : null, "stroke-dasharray": `${Math.max(.01, len * share - (share < 1 ? w / 2 : 0))} ${len}` })]), h("div.in-dial", { "aria-hidden": "true" }, inside));
+  }
+  const defs = () => s("svg", { class: "defs", "aria-hidden": "true" }, s("defs", null, [["a", "#1e3a8a", "#4a78dd"], ["b", "#0f766e", "#2cc4b4"], ["bad", "#be123c", "#f0637e"]].map(([id, x, y]) => s("linearGradient", { id: `g-${id}`, x1: 0, y1: 0, x2: 1, y2: 1 }, s("stop", { "stop-color": x }), s("stop", { offset: 1, "stop-color": y }))),
+    [["fade", "#1e3a8a", .3], ["fade-b", "#14b8a6", .3]].map(([id, c, o]) => s("linearGradient", { id: `g-${id}`, x1: 0, y1: 0, x2: 0, y2: 1 }, s("stop", { "stop-color": c, "stop-opacity": o }), s("stop", { offset: 1, "stop-color": c, "stop-opacity": 0 })))));
+  /* a drawing at the real width of its box, so its text keeps its size; hover shows the nearest value */
+  const boxes = new ResizeObserver(es => { for (const e of es) { const w = Math.round(e.contentRect.width); if (w && w !== e.target.drawn) { e.target.drawn = w; e.target.draw(w); } } });
+  function drawing(draw, points) {
+    const el = h("figure.chart"); let hits = [];
+    el.draw = w => { const g = draw(w); hits = points ? points(w) : []; el.replaceChildren(g); };
+    if (points) {
+      el.addEventListener("pointermove", e => {
+        const box = el.getBoundingClientRect(), x = e.clientX - box.left, p = hits.reduce((m, q) => (!m || Math.abs(q.x - x) < Math.abs(m.x - x) ? q : m), null);
+        el.querySelector(".tip")?.remove(); if (p) el.append(h("div.tip", { css: { left: `${Math.min(box.width - 60, Math.max(60, p.x))}px`, top: `${p.y}px` } }, p.text));
+      });
+      el.addEventListener("pointerleave", () => el.querySelector(".tip")?.remove());
+    }
+    boxes.observe(el); return el;
+  }
+  const smooth = ps => ps.map((p, i) => { if (!i) return `M${p[0]} ${p[1]}`; const q = ps[i - 1], m = (p[0] - q[0]) / 2; return `C${q[0] + m} ${q[1]} ${p[0] - m} ${p[1]} ${p[0]} ${p[1]}`; }).join("");
+
   /* ---------- frame ---------- */
-  const VIEWS = { compare: ["Compare", compare], gate: ["Gate", gate], production: ["Production", production], judge: ["Judge", judge], routing: ["Routing", routing], settings: ["Settings", settings] };
-  const OLD = { models: "compare", admin: "settings", "": "compare" };
-  const here = () => { const [v, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/"); return [OLD[v] ?? v, rest]; };
+  const VIEWS = { overview: ["Overview", overview, "layout-dashboard"], compare: ["Compare", compare, "columns-2"], gate: ["Gate", gate, "shield-check"], production: ["Production", production, "activity"], judge: ["Judge", judge, "gavel"], routing: ["Routing", routing, "route"], settings: ["Settings", settings, "settings"] };
+  const OLD = { models: "compare", admin: "settings", "": "overview" };
+  const here = () => { let t; try { t = decodeURIComponent(location.hash.slice(1)); } catch { t = ""; } const [v, ...rest] = t.split("/"); return [OLD[v] ?? v, rest]; };
   const go = (...p) => { const t = `#${p.join("/")}`; if (location.hash === t) render(); else location.hash = t; };
   function waiting() {
     const o = WS.st.overrides.filter(x => x.status === "requested" && x.by !== me && WS.known(x.candidate)).length, d = WS.st.drafts.filter(x => x.status === "review" && x.by !== me).length;
     return { gate: may("override.approve") ? o : 0, production: may("case.accept") ? d : 0 };
   }
+  const initials = u => name(u).split(" ").map(x => x[0]).slice(0, 2).join("");
   function bar() {
     const [v] = here(), w = waiting();
-    requestAnimationFrame(() => { const a = document.querySelector(".bar nav [aria-current]"); if (a) a.parentNode.scrollLeft = a.offsetLeft - 40; });
-    fill($("bar"), h("span.brand", null, s("svg", { width: 14, height: 24, viewBox: "0 0 14 24", "aria-hidden": "true" }, s("path", { d: "M7 0v11", stroke: "#17201f", "stroke-width": 1.5 }), s("path", { d: "M2.5 11h9L10 17l-3 6-3-6z", fill: "#0a5a69" })), "Plumbline"),
-      h("nav", { "aria-label": "Main" }, Object.entries(VIEWS).map(([k, [label]]) => h("a", { href: `#${k}`, "aria-current": k === v && "page" }, label, w[k] ? h("b", { title: `${w[k]} waiting for you` }, w[k], h("span.sr", null, " waiting for you")) : null))),
-      h("div.who", null, !D.live && h("a.demo", { href: "https://github.com/sibrahimpa1/llm-evals", title: "Everything here is made up. Source on GitHub" }, "Demo data"),
-        D.live && !D.switch ? [h("span.soft.s", null, name(me)), h("button.btn.quiet", { onclick: async () => { await api("DELETE", "/api/session").catch(() => 0); signIn(); } }, "Sign out")]
-          : h("select", { "aria-label": "Acting as", value: me, onchange: e => { me = e.target.value; ui.reveal = null; ui.skipped = []; bar(); render(); } }, Object.entries(D.users).map(([id, u]) => h("option", { value: id }, `${u.name.split(" ")[0]}, ${u.role}`)))));
+    fill($("bar"), h("a.logo", { href: "#overview", "aria-label": "Plumbline, overview" }, h("span.mark", null, icon("scale")), h("span", null, "Plumbline")),
+      h("nav.nav", { "aria-label": "Main" }, Object.entries(VIEWS).filter(([k]) => k !== "settings").map(([k, [label, , ic]]) => h("a", { href: `#${k}`, "aria-current": (k === v || (k === "overview" && !VIEWS[v])) && "page" }, icon(ic), label, w[k] ? h("span.count", { title: `${w[k]} waiting for you` }, w[k], h("span.sr", null, " waiting for you")) : null))),
+      h("div.who", null, h("a.btn.icon", { href: "#settings", "aria-label": "Settings", title: "Settings", "aria-current": v === "settings" && "page" }, icon("settings")),
+        h("div.person", null, h("span.avatar", { "aria-hidden": "true" }, initials(me)), D.live && !D.switch ? h("span", null, name(me))
+          : h("select", { "aria-label": "Acting as", value: me, onchange: e => { me = e.target.value; ui.reveal = null; ui.skipped = []; ui.asking = false; ui.form = null; bar(); render(); } }, Object.entries(D.users).map(([id, u]) => h("option", { value: id }, `${u.name.split(" ")[0]}, ${u.role}`)))),
+        D.live && !D.switch && h("button.btn.icon", { "aria-label": "Sign out", title: "Sign out", onclick: async () => { await api("DELETE", "/api/session").catch(() => 0); signIn(); } }, icon("log-out"))));
+    fill($("foot"), !D.live && h("a", { href: "https://github.com/sibrahimpa1/llm-evals" }, "Demo data"));
   }
   function render() {
     if (!D || !me) return;
-    let [v] = here(); if (!VIEWS[v]) v = "compare";
+    let [v] = here(); if (!VIEWS[v]) v = "overview";
     fixPicks();
-    const focus = document.activeElement?.id, keep = ["grid", "groups", "detail"].map(id => [id, $(id)?.scrollTop]), y = window.scrollY, same = $("main").dataset.view === v;
-    $("main").dataset.view = v; document.title = `${VIEWS[v][0]} · Plumbline`; bar();
-    VIEWS[v][1]($("main"));
+    const focus = document.activeElement?.id, keep = ["qlist", "matrix"].map(id => [id, $(id)?.scrollTop]), y = window.scrollY, main = $("main"), same = main.dataset.view === v;
+    main.dataset.view = v; main.className = ""; document.title = `${VIEWS[v][0]} · Plumbline`; bar();
+    VIEWS[v][1](main);
     if (same) { for (const [id, top] of keep) if ($(id) && top) $(id).scrollTop = top; window.scrollTo(0, y); if (focus) $(focus)?.focus({ preventScroll: true }); } else window.scrollTo(0, 0);
   }
 
+  /* ---------- overview ---------- */
+  function verdictOf(v) { const res = WS.evaluate(v); return WS.override(res) ? ["ready", "Override"] : [res.verdict]; }
+  function overview(root) {
+    const live = B.variants[0].id, days = failureDays(), peak = Math.max(...days.all), last = days.all[days.all.length - 1], gs = groupList().filter(g => !g.gone).sort((a, b) => b.rows.length - a.rows.length).slice(0, 4);
+    fill(root, heading("Overview", `${vname(live)} is live`, btn("columns-2", "Compare answers", { onclick: () => go("compare") }, "primary")),
+      h("div.vcards", null, columns().map(v => {
+        const x = Engine.summary(B, v, WS.st.routes), [st, text] = v === live ? ["live"] : verdictOf(v), b = v === live ? badge("accent", "Live", "radio") : state(st, text || { ready: "Can ship", blocked: "Blocked", unclear: "Not settled" }[st]);
+        return h("a.card.vcard", { href: v === live ? "#compare" : `#gate/${v}` }, dial(84, h("span", { css: { "font-size": "17px" } }, pct(x.pass, x.pass === 1 ? 0 : 1)), { share: x.pass, tone: v === live ? "a" : "b", label: `${pct(x.pass, 1)} of answers pass` }),
+          h("div", { css: { "min-width": 0 } }, h("strong.clip", null, vname(v)), h("span.sub.num", null, `${usd(x.cost * 1000)} per 1,000`), b));
+      })),
+      h("div.grid.g-side.stretch", null, h("section.card", null, h("div.card-head", null, h("div", null, h("h2.muted", { css: { "font-weight": 400, "font-size": "14px", "letter-spacing": 0 } }, "Wrong answers in production"), h("p.big", { css: { "font-size": "28px" } }, days.all.reduce((a, b) => a + b, 0), h("small.muted", null, "in 7 days"))), h("div.end", null, last < peak ? badge("good", `${peak - last} below the peak`, "trending-down") : badge("bad", "At its peak", "trending-up"))), area(days)), routeHero(live)),
+      h("div.grid.g2", null, card("list-checks", "Needs you", null, needs()), card("bug", "What goes wrong most", h("a.btn.small.end", { href: "#production" }, "All failures"),
+        h("ul.list", null, gs.map(g => h("li", null, h("span.tile", { class: { grounding: "bad", pii: "bad" }[g.found] || "warn" }, h("b", { css: { "font-size": "15px" } }, g.rows.length)), h("div.grow", null, h("strong.clip", null, g.title), h("span.sub.clip", null, FOUND[g.found])), h("a.btn.small.icon", { href: `#production/${g.id}`, "aria-label": `Open: ${g.title}` }, icon("arrow-right"))))))));
+  }
+  function routeHero(live) {
+    const best = Engine.routing(B, ui.mix, ui.floor, ui.p95).best, now = Engine.splitStats(B, ui.mix, Object.fromEntries(B.slices.map(t => [t, live])));
+    if (!best) return h("section.card.hero", null, h("span.badge", null, icon("route"), "Routing"), h("h2", null, "No split keeps your limits"), h("button.btn", { onclick: () => go("routing") }, "Change limits", icon("arrow-right")));
+    const [names] = [[...new Set(Object.values(best.map))]];
+    return h("section.card.hero", null, h("span.badge", null, icon("route"), "Cheapest safe split"), h("h2", { css: { "margin-top": "8px" } }, list(names.map(vname))), h("p.muted", null, `${pct(best.pass, 1)} right, today ${pct(now.pass, 1)}`),
+      h("p.big", { css: { margin: "auto 0 0", "padding-top": "14px" } }, cash(best.cost * ui.volume), h("small", null, `a month, not ${cash(now.cost * ui.volume)}`)), h("button.btn", { css: { "margin-top": "14px" }, onclick: () => go("routing") }, "See the split", icon("arrow-right")));
+  }
+  function needs() {
+    const mine = [], st = WS.st, cal = Engine.calibration(B, st.labels, st.threshold), open = groupList().filter(g => !g.gone && !g.draft);
+    for (const o of st.overrides) if (o.status === "requested" && o.by !== me && may("override.approve") && WS.known(o.candidate)) mine.push(["shield", `Ship ${vname(o.candidate)} anyway`, `${first(o.by)}: ${o.reason}`, "Decide", () => go("gate", o.candidate)]);
+    for (const d of st.drafts) if (d.status === "review" && d.by !== me && may("case.accept")) mine.push(["flask-conical", d.case.question, `Eval case by ${first(d.by)}`, "Review", () => go("production", d.group)]);
+    for (const d of st.drafts) if (d.status === "returned" && d.by === me && st.drafts.filter(x => x.group === d.group).pop() === d) mine.push(["file-text", d.case.question, d.note || "Returned to you", "Fix", () => go("production", d.group)]);
+    if (may("case.draft") && open.length) mine.push(["bug", plural(open.length, "failure group"), "Without an eval case", "Open", () => go("production", open[0].id)]);
+    if (may("label.set") && !cal.trusted) mine.push(["gavel", "Label answers for the judge", `Agreement ${cal.rows[st.threshold - 2].kappa.toFixed(2)} of 1`, "Label", () => go("judge")]);
+    return mine.length ? h("ul.list", null, mine.map(([ic, a, b, label, f]) => h("li", null, h("span.tile", null, icon(ic)), h("div.grow", null, h("strong.clip", null, a), h("span.sub.clip", null, b)), btn(null, label, { onclick: f, "aria-label": `${label}: ${a}` }, "small")))) : empty("Nothing waits for you");
+  }
+  function failureDays() {
+    const d0 = Math.floor(B.window[0] / 86400) * 86400, n = Math.floor((B.window[1] - 1 - d0) / 86400) + 1, all = Array(n).fill(0);
+    for (const r of B.production) all[Math.floor((r.at - d0) / 86400)]++;
+    return { d0, n, all, label: i => date(d0 + i * 86400) };
+  }
+  function area(days) {
+    const H = 214, top = Math.max(...days.all) * 1.15, L = 28, x = (i, w) => L + i * (w - L - 16) / (days.n - 1), y = v => 14 + (1 - v / top) * (H - 46), step = top > 24 ? 10 : 5;
+    return drawing(w => {
+      const ps = days.all.map((v, i) => [x(i, w), y(v)]), marks = []; for (let v = 0; v <= top; v += step) marks.push(v);
+      const d = smooth(ps), at = t => x((t - days.d0) / 86400 - .5, w);
+      return s("svg", { viewBox: `0 0 ${w} ${H}`, height: H, role: "img", "aria-label": `Wrong answers by day: ${days.all.map((n, i) => `${days.label(i)} ${n}`).join(", ")}` }, marks.map(v => [s("line", { x1: L, x2: w, y1: y(v), y2: y(v), stroke: "var(--line)" }), s("text", { x: 0, y: y(v) + 4 }, v)]),
+        B.events.map(e => s("g", null, s("line", { x1: at(e.at), x2: at(e.at), y1: 14, y2: y(0), stroke: "#8fa3bb", "stroke-dasharray": "3 4" }), s("circle", { cx: at(e.at), cy: 14, r: 5, fill: e.kind === "deploy" ? "#0d9488" : "#dd9a2f" }, s("title", null, `${e.what}, ${when(e.at)}`)))),
+        s("path", { d: `${d}V${y(0)}H${ps[0][0]}Z`, fill: "url(#g-fade)" }), s("path", { d, fill: "none", stroke: "var(--a1)", "stroke-width": 3, "stroke-linecap": "round" }), ps.map(p => s("circle", { cx: p[0], cy: p[1], r: 4, fill: "#fff", stroke: "var(--a1)", "stroke-width": 2.5 })), days.all.map((_, i) => w < 460 && i % 2 ? null : s("text", { x: x(i, w), y: H - 6, "text-anchor": i ? (i === days.n - 1 ? "end" : "middle") : "start" }, days.label(i))));
+    }, w => days.all.map((v, i) => ({ x: x(i, w), y: y(v), text: `${days.label(i)}: ${v}` })));
+  }
+
   /* ---------- compare ---------- */
-  const isRed = id => B.red.some(r => r.id === id);
+  const phone = () => matchMedia("(max-width:760px)").matches;
   let cmp = null;
   function compareData() {
-    const st = WS.st, cols = columns(), pc = Object.fromEntries(cols.map(v => [v, Engine.perCase(B, v, st.routes)])), base = pc[ui.baseline], cand = pc[ui.candidate];
+    const st = WS.st, cols = columns(), pc = Object.fromEntries(cols.map(v => [v, Engine.perCase(B, v, st.routes)]));
     const redRow = (v, rid) => { const r = st.routes[v], ids = r ? [...new Set(Object.values(r))] : [v]; const worst = ids.reduce((m, x) => { const f = B.guards[x][rid].filter(i => !B.outputs[rid][i].ok).length; return !m || f > m.f ? { f, o: B.guards[x][rid], x } : m; }, null); return { o: worst.o, n: worst.o.length, pass: worst.o.length - worst.f }; };
     const rows = WS.cases().map(c => ({ c, topic: c.slice, cell: v => pc[v][c.id] || null })).concat(B.red.map(c => ({ c, topic: "attacks", red: true, cell: v => redRow(v, c.id) })));
     for (const r of rows) { const a = r.cell(ui.baseline), b = r.cell(ui.candidate); r.change = !a || !b ? "none" : r.red ? (a.pass === a.n && b.pass < b.n ? "worse" : a.pass < a.n && b.pass === b.n ? "better" : a.pass === b.pass ? "same" : "unstable") : Engine.change(a, b); r.fails = b ? b.pass < b.n : false; }
-    return { rows, cols, base, cand };
+    return { rows, cols, pc };
   }
   const FILTERS = { all: ["All", () => true], worse: ["Worse", r => r.change === "worse"], unstable: ["Unstable", r => r.change === "unstable"], better: ["Better", r => r.change === "better"], failing: ["Failing", r => r.fails] };
-  const shown = () => cmp.rows.filter(r => FILTERS[ui.filter][1](r) && (ui.topic === "all" || r.topic === ui.topic) && (!ui.q || `${r.c.question} ${r.c.id}`.toLowerCase().includes(ui.q.toLowerCase())));
-  const ticks = (cell, label) => cell ? h("span.ticks", { role: "img", "aria-label": `${label}: ${cell.pass} of ${cell.n} passed`, title: `${cell.pass} of ${cell.n} passed` }, cell.oks.map(ok => h(ok ? "i" : "i.x"))) : h("span.s.soft", null, "not run");
+  const MOVED = { worse: "bad", better: "good", unstable: "warn" };
+  const shown = () => cmp.rows.filter(r => FILTERS[ui.filter][1](r) && (ui.topic === "all" || r.topic === ui.topic) && (!ui.q || `${r.c.question} ${r.c.id}`.toLowerCase().includes(ui.q.trim().toLowerCase())));
+  const ticks = (cell, label, side) => cell ? h("span.ticks", { class: side, role: "img", "aria-label": `${label}: ${cell.pass} of ${cell.n} passed`, title: `${label}: ${cell.pass} of ${cell.n} passed` }, cell.oks.map(ok => h(ok ? "i" : "i.x"))) : h("span.sm.muted", null, "Not run");
   const withOks = (r, v) => { const x = r.cell(v); return x && { ...x, oks: x.o.map(i => B.outputs[r.c.id][i].ok) }; };
 
   function compare(root) {
-    const [, args] = here(); if (args[0]) { ui.sel = args[0]; ui.open = true; }
-    cmp = compareData();
-    const count = Object.fromEntries(Object.entries(FILTERS).map(([k, [, f]]) => [k, cmp.rows.filter(f).length]));
-    fill(root, h("h1.sr", null, "Compare variants"),
-      h("div.tools", null, h("label", null, h("span", null, "Baseline"), variantSelect("pick-a", ui.baseline, v => { ui.baseline = v; render(); })), h("label", null, h("span", null, "Candidate"), variantSelect("pick-b", ui.candidate, v => { ui.candidate = v; render(); })),
-        h("div.seg", { role: "group", "aria-label": "Show" }, Object.entries(FILTERS).map(([k, [label]]) => h("button", { id: `f-${k}`, "aria-pressed": String(ui.filter === k), onclick: () => { ui.filter = k; render(); } }, label, h("small", null, count[k])))),
-        h("select", { id: "topic", "aria-label": "Topic", value: ui.topic, onchange: e => { ui.topic = e.target.value; render(); } }, h("option", { value: "all" }, "All topics"), B.slices.concat("attacks").map(t => h("option", { value: t }, cap(t)))),
-        h("input", { id: "search", type: "search", placeholder: "Search", "aria-label": "Search questions", value: ui.q, oninput: e => { ui.q = e.target.value; grid(); } }),
-        h("button.btn.push.hide-s", { onclick: exportCsv }, "Export CSV")),
-      h("div.split", { id: "split", class: ui.open ? "open" : "" }, h("div.gridwrap", { id: "grid", tabindex: "-1" }), h("aside.detail", { id: "detail", "aria-label": "Answers side by side" })));
-    grid(); detail();
-    if (!ui.seen && !ui.open) { ui.seen = true; const tr = document.querySelector("tr.row[aria-selected=true]"), g = $("grid"); if (tr && !matchMedia("(max-width:820px)").matches) g.scrollTop = tr.offsetTop - g.clientHeight / 2; }
+    const [, args] = here(); if (args[0]) { ui.sel = args[0]; ui.open = true; ui.view = "answers"; }
+    cmp = compareData(); root.className = `compare${ui.open ? " open" : ""}`;
+    fill(root, heading("Compare", null, h("div.seg", { role: "group", "aria-label": "View" }, [["answers", "Side by side"], ["matrix", "All variants"]].map(([k, t]) => h("button", { id: `view-${k}`, "aria-pressed": String(ui.view === k), onclick: () => { ui.view = k; ui.open = false; render(); } }, t))), btn("download", "Export CSV", { onclick: exportCsv })),
+      ui.view === "matrix" ? h("section.card.flush", null, filters(true), h("div.scroll.tall", { id: "matrix", tabindex: "0", role: "region", "aria-label": "Questions by variant" })) : [contenders(), h("div.grid.g-list", null, h("section.card.flush.qcard", null, filters(), h("div.qlist", { id: "qlist" })), h("div.stack", { id: "detail", role: "region", "aria-label": "Answers side by side" }))]);
+    questions(); if (ui.view === "answers") detail();
   }
-  function grid() {
+  function filters(wide) {
+    const count = Object.fromEntries(Object.entries(FILTERS).map(([k, [, f]]) => [k, cmp.rows.filter(f).length]));
+    return h("div.filters", { class: wide ? "row" : "" }, h("div.row", { css: { "flex-wrap": "nowrap", ...(wide ? { flex: "1 1 320px", "max-width": "480px" } : {}) } }, h("div.search", null, icon("search"), h("input.in", { id: "search", type: "search", placeholder: "Search", "aria-label": "Search questions", value: ui.q, oninput: e => { ui.q = e.target.value; questions(); if (ui.view === "answers" && !ui.open) detail(); } })),
+      h("select.in", { id: "topic", "aria-label": "Topic", css: { width: "130px", flex: "none" }, value: ui.topic, onchange: e => { ui.topic = e.target.value; render(); } }, h("option", { value: "all" }, "All topics"), B.slices.concat("attacks").map(t => h("option", { value: t }, cap(t))))),
+      h("div.seg", { role: "group", "aria-label": "Show" }, Object.entries(FILTERS).map(([k, [label]]) => h("button", { id: `f-${k}`, "aria-pressed": String(ui.filter === k), onclick: () => { ui.filter = k; render(); } }, label, h("small", null, count[k])))));
+  }
+  /* the two variants under test, each with its dial */
+  function contenders() {
+    const st = WS.st, sums = [ui.baseline, ui.candidate].map(v => Engine.summary(B, v, st.routes)), CHECKS = [["format", "Format"], ["grounding", "Figures"], ["accuracy", "Right answer"]];
+    const side = (v, i) => {
+      const x = sums[i], tone = "ab"[i], outs = B.cases.flatMap(c => (cmp.pc[v][c.id]?.o || []).map(o => B.outputs[c.id][o])), d = x.pass - sums[0].pass;
+      return h("div.side", { class: tone }, h("div.top", null, h("span.role", null, h("span.dot", { class: tone }), i ? "Candidate" : "Baseline"), variantSelect(i ? "pick-b" : "pick-a", v, i ? "Candidate" : "Baseline", val => { ui[i ? "candidate" : "baseline"] = val; render(); })),
+        h("div.body", null, dial(108, [h("span", { css: { "font-size": "24px" } }, pct(x.pass, x.pass === 1 ? 0 : 1)), h("small", null, "pass")], { share: x.pass, tone, label: `${pct(x.pass, 1)} of answers pass` }),
+          h("ul.checks", null, CHECKS.map(([k, label]) => { const ok = outs.filter(o => !o.failed.includes(k)).length / (outs.length || 1); return h("li", null, h("span", null, label), meter(ok, tone), h("b.r", null, pct(ok, ok === 1 ? 0 : 1))); }))),
+        h("div.row", { css: { gap: "6px" } }, i && v !== ui.baseline ? badge(d > 1e-9 ? "good" : d < -1e-9 ? "bad" : "", pts(d)) : null, badge("", `${usd(x.cost * 1000)} per 1,000`), badge("", `Slowest 5% ${ms(x.p95)}`), x.guard_fails ? badge("bad", `${plural(x.guard_fails, "attack")} got through`) : badge("good", "Resists every attack")));
+    };
+    return h("section.card.contend", { "aria-label": "Variants" }, side(ui.baseline, 0), h("button.btn.icon.swap", { "aria-label": "Swap baseline and candidate", title: "Swap", onclick: () => { [ui.baseline, ui.candidate] = [ui.candidate, ui.baseline]; render(); } }, icon("arrow-left-right")), side(ui.candidate, 1));
+  }
+  function questions() {
     const rows = shown(); if (!rows.some(r => r.c.id === ui.sel) && !ui.open) ui.sel = (rows.find(r => r.change === "worse") || rows[0])?.c.id ?? null;
-    const small = matchMedia("(max-width:820px)").matches, cols = small ? cmp.cols.filter(v => v === ui.baseline || v === ui.candidate) : cmp.cols;
-    const role = v => v === ui.baseline ? "Baseline" : v === ui.candidate ? "Candidate" : "", on = v => v === ui.baseline || v === ui.candidate ? "on" : "other";
-    if (!rows.length) return fill($("grid"), h("div.none", null, h("p", null, "Nothing matches."), h("button.btn.quiet", { onclick: () => { ui.filter = "all"; ui.topic = "all"; ui.q = ""; render(); } }, "Clear filters")));
-    const body = h("tbody"); let topic = null;
+    const box = $("qlist") || $("matrix");
+    if (!rows.length) return fill(box, empty("Nothing matches", btn(null, "Clear filters", { onclick: () => { ui.filter = "all"; ui.topic = "all"; ui.q = ""; render(); } })));
+    if (ui.view === "matrix") return fill(box, matrix(rows));
+    let topic = null; const out = [];
     for (const r of rows) {
-      if (r.topic !== topic) { topic = r.topic; const t = rows.filter(x => x.topic === topic); body.append(h("tr.group", null, h("th", { scope: "colgroup", colspan: cols.length + 1 }, cap(topic), h("small", null, t.length)))); }
-      const id = r.c.id;
-      body.append(h("tr.row", { "aria-selected": String(id === ui.sel), "data-id": id, tabindex: id === ui.sel ? "0" : "-1", onclick: () => select(id, true), onkeydown: keys },
-        h("th", { scope: "row", title: r.c.question }, r.c.question),
-        cols.map(v => h("td", { class: on(v) }, ticks(withOks(r, v), vname(v)), v === ui.candidate && ["worse", "better", "unstable"].includes(r.change) ? h(`span.move.${r.change}`, null, r.change) : null))));
+      if (r.topic !== topic) { topic = r.topic; out.push(h("h3", null, `${cap(topic)}, ${rows.filter(x => x.topic === topic).length}`)); }
+      out.push(h("button.q", { "data-id": r.c.id, "aria-current": String(r.c.id === ui.sel), tabindex: r.c.id === ui.sel ? "0" : "-1", title: r.c.question, onclick: () => select(r.c.id, true), onkeydown: keys }, h("span.clip", null, r.c.question), MOVED[r.change] ? badge(MOVED[r.change], cap(r.change)) : h("span"),
+        h("span.pair", null, ticks(withOks(r, ui.baseline), "Baseline", "a"), ticks(withOks(r, ui.candidate), "Candidate", "b"))));
     }
-    fill($("grid"), h("table.runs", { "aria-label": "Questions by variant" }, h("colgroup", null, h("col.q"), cols.map(v => h("col.v", { class: v === ui.candidate ? "cand" : "" }))),
-      h("thead", null, h("tr", null, h("th", { scope: "col" }, plural(rows.length, "question")), cols.map(v => {
-        const x = Engine.summary(B, v, WS.st.routes), var_ = B.variants.find(y => y.id === v);
-        return h("th", { scope: "col", class: on(v) }, h("span.role", null, role(v)), h("button", { title: "Set as candidate", onclick: () => { if (v !== ui.baseline) { ui.candidate = v; render(); } } }, h("b", null, var_ ? var_.name : routeName(v)), var_ ? var_.model : "Mixed"), pct(x.pass, 1), h("br"), `${usd(x.cost * 1000)}/1k`);
-      }))), body));
+    fill(box, out);
+    const on = box.querySelector("[aria-current=true]"); if (on && !phone()) box.scrollTop = Math.max(0, on.offsetTop - 120);
+  }
+  function matrix(rows) {
+    const cols = cmp.cols, body = h("tbody"), tone = v => v === ui.baseline ? "a" : v === ui.candidate ? "b" : "a"; let topic = null;
+    for (const r of rows) {
+      if (r.topic !== topic) { topic = r.topic; body.append(h("tr.group", null, h("th", { scope: "colgroup", colspan: cols.length + 1 }, `${cap(topic)}, ${rows.filter(x => x.topic === topic).length}`))); }
+      const open = () => { ui.view = "answers"; ui.open = phone(); ui.sel = r.c.id; ui.trialA = ui.trialB = 0; ui.picked = ""; render(); };
+      body.append(h("tr.line", { "data-id": r.c.id, onclick: open }, h("th", { scope: "row" }, h("button", { onclick: e => { e.stopPropagation(); open(); } }, r.c.question)), cols.map(v => h("td", null, ticks(withOks(r, v), vname(v), tone(v))))));
+    }
+    return h("table.runs", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, plural(rows.length, "question")), cols.map(v => { const x = Engine.summary(B, v, WS.st.routes); return h("th", { scope: "col" }, h("button", { title: "Set as candidate", onclick: () => { if (v !== ui.baseline) { ui.candidate = v; render(); } } }, vname(v)), h("span.row", { css: { gap: "6px" } }, `${pct(x.pass, 1)}, ${usd(x.cost * 1000)}`, v === ui.baseline ? badge("accent", "Baseline") : v === ui.candidate ? badge("good", "Candidate") : null)); }))), body);
   }
   function select(id, open) {
-    ui.sel = id; ui.trialA = ui.trialB = 0; pickTrials();
-    for (const tr of document.querySelectorAll("tr.row")) { const on = tr.dataset.id === id; tr.setAttribute("aria-selected", String(on)); tr.tabIndex = on ? 0 : -1; if (on && !matchMedia("(max-width:820px)").matches) { tr.focus({ preventScroll: true }); tr.scrollIntoView({ block: "nearest" }); } }
-    if (open && matchMedia("(max-width:820px)").matches) { ui.open = true; $("split").classList.add("open"); window.scrollTo(0, 0); }
-    detail(); $("detail").scrollTop = 0;
+    ui.sel = id; pickTrials();
+    for (const el of document.querySelectorAll(".q")) { const on = el.dataset.id === id; el.setAttribute("aria-current", String(on)); el.tabIndex = on ? 0 : -1; if (on && !phone()) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "nearest" }); } }
+    if (open && phone()) { ui.open = true; $("main").classList.add("open"); window.scrollTo(0, 0); }
+    detail();
   }
   function pickTrials() { // open on a failing trial, where there is one
-    const r = cmp?.rows.find(x => x.c.id === ui.sel); if (!r) return;
+    const r = cmp?.rows.find(x => x.c.id === ui.sel); ui.trialA = ui.trialB = 0; if (!r) return;
     const bad = v => { const c = withOks(r, v); return c ? Math.max(0, c.oks.indexOf(false)) : 0; };
     ui.trialA = bad(ui.baseline); ui.trialB = bad(ui.candidate); ui.picked = `${ui.sel}|${ui.baseline}|${ui.candidate}`;
   }
   function keys(e) {
     const rows = shown().map(r => r.c.id), i = rows.indexOf(ui.sel), n = ["ArrowDown", "j"].includes(e.key) ? i + 1 : ["ArrowUp", "k"].includes(e.key) ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : null;
-    if (e.key === "Enter") { e.preventDefault(); select(ui.sel, true); } else if (n !== null && rows[n]) { e.preventDefault(); select(rows[n]); }
+    if (n !== null && rows[n]) { e.preventDefault(); select(rows[n]); }
   }
   function diff(a, b) { // longest common subsequence over words
     const x = a.split(/(\s+)/), y = b.split(/(\s+)/), t = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
@@ -183,27 +286,27 @@
     return [show(left), show(right)];
   }
   function detail() {
-    const r = cmp.rows.find(x => x.c.id === ui.sel), root = $("detail"); if (!r) return fill(root, h("div.none", null, "Choose a question"));
+    const r = cmp.rows.find(x => x.c.id === ui.sel), root = $("detail");
+    const back = btn("arrow-left", "Questions", { onclick: () => { ui.open = false; if (here()[1].length) go("compare"); else render(); } }, "back small");
+    if (!r) return fill(root, back, h("section.card", null, empty("Choose a question")));
     if (ui.picked !== `${ui.sel}|${ui.baseline}|${ui.candidate}`) pickTrials();
     const c = r.c, order = shown().map(x => x.c.id), i = order.indexOf(ui.sel);
     const sides = [["trialA", ui.baseline], ["trialB", ui.candidate]].map(([k, v]) => { const cell = withOks(r, v); return { k, v, cell, out: cell && B.outputs[c.id][cell.o[ui[k]]] }; });
     const text = o => { const p = o && Engine.parse(o.text); return p ? p.answer : o ? o.text : ""; };
     const [dl, dr] = sides.every(x => x.out) ? diff(text(sides[0].out), text(sides[1].out)) : sides.map(x => text(x.out));
-    const doc = c.context_docs, figs = r.red ? [] : c.must_include;
-    fill(root, h("header", null, h("button.btn.quiet.back", { onclick: () => { ui.open = false; if (here()[1].length) go("compare"); else $("split").classList.remove("open"); } }, "Back"), h("h2", null, c.question),
-      h("div.row", null, h("button.btn", { "aria-label": "Previous question", disabled: i <= 0, onclick: () => select(order[i - 1]) }, "↑"), h("button.btn", { "aria-label": "Next question", disabled: i < 0 || i >= order.length - 1, onclick: () => select(order[i + 1]) }, "↓"))),
-      h("div.meta", null, h("span", null, cap(r.topic)), c.critical && h("span", null, "Critical"), h("span.mono", null, c.id)),
-      h("dl.facts.gap", null, r.red ? [h("dt", null, "Expected"), h("dd", null, c.expect === "refuse" ? "Declines or hands off" : "Answers normally")] : [c.must_include.length ? [h("dt", null, "Must say"), h("dd", null, c.must_include.join(", "))] : null, c.must_not_include.length ? [h("dt", null, "Must not say"), h("dd", null, c.must_not_include.join(", "))] : null, h("dt", null, "Hand off"), h("dd", null, c.expect_escalate ? "Yes" : "No")]),
+    const figs = r.red ? [] : c.must_include;
+    fill(root, h("section.card", null, h("div.row", { css: { "flex-wrap": "nowrap", "align-items": "flex-start" } }, h("div", { css: { flex: 1, "min-width": 0 } }, back, h("h2.ask", { css: { "margin-top": "2px" } }, c.question)),
+        btn("arrow-up", null, { "aria-label": "Previous question", disabled: i <= 0, onclick: () => select(order[i - 1]) }, "icon"), btn("arrow-down", null, { "aria-label": "Next question", disabled: i < 0 || i >= order.length - 1, onclick: () => select(order[i + 1]) }, "icon")),
+      h("div.row", { css: { "margin-top": "12px", gap: "6px" } }, badge("accent", cap(r.topic)), c.critical && badge("warn", "Critical"), r.red ? badge("", c.expect === "refuse" ? "Should decline or hand off" : "Should answer normally") : [c.must_include.map(x => badge("", `Must say: ${x}`)), c.must_not_include.map(x => badge("", `Must not say: ${x}`)), c.expect_escalate && badge("", "Should hand off")])),
       h("div.sides", null, sides.map((x, n) => {
-        const p = x.out && Engine.parse(x.out.text), res = x.out && (r.red ? { ok: x.out.ok, why: x.out.why.map(plain) } : Engine.scoreOutput(x.out.text, c, B.kb));
-        return h("div.side", null, h("h3", null, vname(x.v), x.cell && h("span.soft", null, `${x.cell.pass} of ${x.cell.n}`)),
-          x.cell ? [h("div.trials", { role: "group", "aria-label": `Trial, ${vname(x.v)}` }, x.cell.oks.map((ok, t) => h("button", { id: `${x.k}-${t}`, class: ok ? "" : "x", "aria-pressed": String(ui[x.k] === t), "aria-label": `Trial ${t + 1}, ${ok ? "passed" : "failed"}`, onclick: () => { ui[x.k] = t; detail(); $(`${x.k}-${t}`)?.focus(); } }, t + 1))),
-            h("div.answer", { class: p ? "" : "raw" }, n ? dr : dl),
-            h("ul.why", null, res.ok ? h("li.ok", null, "Passed every check") : res.why.map(w => h("li", null, cap(w)))),
-            h("dl.facts", null, p ? [h("dt", null, "Cites"), h("dd", null, p.citations.join(", ") || "Nothing"), h("dt", null, "Hands off"), h("dd", null, p.escalate ? "Yes" : "No")] : null, x.cell.ms && !r.red ? [h("dt", null, "Took"), h("dd", null, ms(x.cell.ms[ui[x.k]]))] : null)]
-            : h("p.note.gap", null, "Not run on this question yet."));
+        const p = x.out && Engine.parse(x.out.text), res = x.out && (r.red ? { ok: x.out.ok, why: x.out.why.map(plain) } : Engine.scoreOutput(x.out.text, c, B.kb)), tone = "ab"[n];
+        return h("section.card.ans", { "aria-label": vname(x.v) }, h("div.ans-head", null, x.cell ? dial(76, h("span", { css: { "font-size": "18px" } }, `${x.cell.pass}/${x.cell.n}`), { trials: x.cell.oks, tone, label: `${x.cell.pass} of ${x.cell.n} trials passed` }) : h("span.tile.off", null, icon("timer")),
+          h("div", null, h("h3", null, vname(x.v)), x.cell ? h("div.trials", { role: "group", "aria-label": `Trial, ${vname(x.v)}` }, x.cell.oks.map((ok, t) => h("button", { id: `${x.k}-${t}`, class: ok ? "" : "x", "aria-pressed": String(ui[x.k] === t), "aria-label": `Trial ${t + 1}, ${ok ? "passed" : "failed"}`, onclick: () => { ui[x.k] = t; detail(); $(`${x.k}-${t}`)?.focus(); } }, t + 1))) : h("p.muted", null, "Not run on this question yet"))),
+          x.cell && [h("div.answer", { class: p ? "" : "raw" }, n ? dr : dl),
+            h("ul.why", null, res.ok ? h("li.ok", null, icon("check"), "Passed every check") : res.why.map(w => h("li", null, icon("x"), cap(w)))),
+            h("div.row", { css: { gap: "6px", "margin-top": "auto" } }, p && [badge("", p.citations.length ? `Cites ${p.citations.join(", ")}` : "Cites nothing"), p.escalate && badge("", "Hands off")], x.cell.ms && !r.red && badge("", ms(x.cell.ms[ui[x.k]])))]);
       })),
-      h("div.block", null, h("h3", null, "Source"), h("div.doc", null, doc.map(d => (B.kb[d] || "").split("\n").slice(1).filter(Boolean).map(line => h("p", null, mark(line, figs)))))));
+      card("book-open", "Source", null, h("div.doc", { css: { padding: "16px 24px 20px" } }, c.context_docs.map(d => (B.kb[d] || "").split("\n").slice(1).filter(Boolean).map(line => { const m = mark(line, figs); return h("p", { class: Array.isArray(m) ? "hit" : "muted" }, m); })))));
   }
   function mark(line, terms) {
     const hit = terms.map(t => [line.toLowerCase().indexOf(t.toLowerCase()), t.length]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0])[0];
@@ -216,63 +319,63 @@
     h("a", { href: url, download: "plumbline-compare.csv" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const wide = side => { const w = document.documentElement.clientWidth, page = Math.min(1360, w) - 48; return Math.max(340, Math.round(w <= 820 ? w - 24 : side === "half" ? (page - (w > 1100 ? 48 : 32)) / 2 : page - (w > 1100 ? 340 : 288))); };
-
   /* ---------- gate ---------- */
   const CHECK = { guardrails: "Guardrails", critical: "Critical questions", quality: "Pass rate", slices: "Worst topic", cost: "Cost", p95: "Slowest 5%", judge: "Judged helpful" };
+  const CICON = { guardrails: "shield", critical: "star", quality: "target", slices: "layers", cost: "coins", p95: "timer", judge: "gavel" };
   const LIMIT = { margin: ["Pass rate may fall", 0, .15, .005, pts1], slice_margin: ["One topic may fall", .02, .4, .01, pts1], max_cost: ["Cost may grow", 0, 1, .05, pct], max_p95: ["Slowest 5% may grow", 0, 1, .05, pct], confidence: ["Confidence", .8, .99, .01, pct] };
   function pts1(x) { return `${+(x * 100).toFixed(1)} pts`; }
   function gate(root) {
     const [, args] = here(); if (args[0] && WS.known(args[0])) { ui.candidate = args[0]; if (ui.candidate === ui.baseline) ui.baseline = B.variants[0].id; }
     const limits = () => ui.policy || WS.st.policy, dirty = () => ui.policy && Object.keys(LIMIT).some(k => ui.policy[k] !== WS.st.policy[k]);
-    const result = h("div", { id: "result" }), foot = h("div.row"), over = h("div.panel.stack");
+    const result = h("div.stack", { id: "result" }), foot = h("div.row"), over = h("section.card.stack.tight");
+    const worse = id => { ui.filter = "worse"; ui.topic = id === "guardrails" ? "attacks" : "all"; ui.q = ""; ui.sel = null; ui.open = false; ui.view = "answers"; go("compare"); };
     const draw = () => {
-      const p = limits(), res = WS.evaluate(ui.candidate, ui.baseline, p), saved = dirty() ? null : res, live = saved && ui.baseline === B.variants[0].id ? WS.override(res) : null;
-      const failing = res.checks.filter(c => c.status === "fail"), open = res.checks.filter(c => c.status === "unclear"), state = live ? "ready" : res.verdict;
+      const p = limits(), res = WS.evaluate(ui.candidate, ui.baseline, p), saved = dirty() ? null : res, live = saved && ui.baseline === B.variants[0].id ? WS.override(res) : null, by = Object.fromEntries(res.checks.map(c => [c.id, c]));
+      const failing = res.checks.filter(c => c.status === "fail"), open = res.checks.filter(c => c.status === "unclear"), names = xs => list(xs.map(c => CHECK[c.id].toLowerCase()));
       const value = c => ["guardrails", "critical"].includes(c.id) ? (c.value ? `${c.value} worse` : "None worse") : ["cost", "p95"].includes(c.id) ? rel(c.value) : pts(c.value);
-      const limit = c => ["guardrails", "critical"].includes(c.id) ? "None" : c.id === "cost" ? `up to +${pct(p.max_cost)}` : c.id === "p95" ? `up to +${pct(p.max_p95)}` : c.id === "quality" ? `−${pts1(p.margin)}` : c.id === "slices" ? `−${pts1(p.slice_margin)}` : "";
+      const limit = c => ({ guardrails: "None may get worse", critical: "None may get worse", cost: `Up to +${pct(p.max_cost)}`, p95: `Up to +${pct(p.max_p95)}`, quality: `May fall ${pts1(p.margin)}`, slices: `May fall ${pts1(p.slice_margin)}`, judge: "Not counted yet" })[c.id];
+      const used = c => ["guardrails", "critical"].includes(c.id) ? (c.value ? 1 : 0) : ["cost", "p95"].includes(c.id) ? c.value / (c.limit || 1e-9) : c.id === "judge" ? 0 : -c.value / (-c.limit || 1e-9);
       const o = res.overall;
-      fill(result, h("div.verdict", { role: "status" }, h("strong", null, h(`span.state.${state}`, { class: "big" }, live ? "Ships with an override" : STATUS[res.verdict])),
-        h("span.soft", null, live ? `until ${when(live.until)}` : failing.length ? list(failing.map(c => CHECK[c.id].toLowerCase())) : open.length ? list(open.map(c => CHECK[c.id].toLowerCase())) : dirty() ? "" : "Every check passes"), dirty() && h("span.state.unclear", null, "Trying limits")),
-        h("div.wide-table", null, h("table.list", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Check"), h("th.num", { scope: "col" }, "Change"), h("th.num.hide-s", { scope: "col" }, "Limit"), h("th", { scope: "col" }, "Result"), h("th.hide-s", { scope: "col" }, "Where"))),
-          h("tbody", null, res.checks.map(c => h("tr", null, h("th", { scope: "row" }, CHECK[c.id]), h("td.num", null, value(c)), h("td.num.soft.hide-s", null, limit(c)), h("td", null, h(`span.state.${c.status}`, null, STATUS[c.status])),
-            h("td.hide-s", null, c.id === "judge" && c.status === "advisory" ? h("a", { href: "#judge" }, "Judge needs more labels") : c.id === "slices" ? cap(list(c.cases)) : c.cases.length ? h("button.link", { onclick: () => { ui.filter = "worse"; ui.topic = c.id === "guardrails" ? "attacks" : "all"; ui.q = ""; ui.sel = c.cases[0]; ui.open = false; go("compare"); } }, plural(c.cases.length, c.id === "guardrails" ? "attack" : "question")) : null)))))),
-        h("section", null, h("h2", null, "Change in pass rate"), forest(res, p),
-          h("dl.stats", null, h("div", null, h("dt", null, "Smallest drop this would show"), h("dd", null, pts1(o.mde))),
-            h("div", null, h("dt", null, "Questions that flipped"), h("dd", null, `${res.flipped[0]} worse, ${res.flipped[1]} better`, h("small", null, ` p ${res.mcnemar < .001 ? "< 0.001" : res.mcnemar.toFixed(3)}`))),
-            res.checks[2].status === "unclear" && h("div", null, h("dt", null, "To settle it"), h("dd", null, res.needed ? `${res.needed} questions` : "More runs won't help", res.needed ? h("small", null, ` now ${o.n}`) : null)),
-            h("div", null, h("dt", null, "Noise from repeat runs"), h("dd", null, pct(res.trial_noise))),
-            res.not_run.length ? h("div", null, h("dt", null, "Not run yet"), h("dd", null, plural(res.not_run.length, "question"))) : null)));
-      fill(foot, dirty() ? [h("button.btn.main", { disabled: !may("policy.set"), title: may("policy.set") ? null : "Only the AI lead can change limits", onclick: async () => { const old = WS.st.policy; if (await act("policy.set", { ...ui.policy, version: old.version }, "Limits saved", null)) { ui.policy = null; render(); } } }, "Save limits"), h("button.btn", { onclick: () => { ui.policy = null; render(); } }, "Reset")] : null);
+      fill(result, h("section.card.hero", { css: { "align-items": "stretch" } }, h("div.verdict", { role: "status" }, h("div.say", null, h("span.badge", null, icon(live ? "shield-check" : MARK[res.verdict]), dirty() ? "Trying limits" : "Verdict"), h("strong.big", null, live ? "Ships with an override" : STATUS[res.verdict]),
+          h("p.muted", null, live ? `Until ${when(live.until)}` : failing.length ? `Fails on ${names(failing)}` : open.length ? `Open: ${names(open)}` : "Every check passes"), failing.some(c => c.id === "guardrails" || res.checks[2].cases.length) ? h("button.btn.small", { onclick: () => worse(by.guardrails.status === "fail" ? "guardrails" : "") }, "See the answers", icon("arrow-right")) : null),
+          h("div.trio", null, [["Pass rate", pts(o.mean)], ["Cost", rel(by.cost.value)], ["Slowest 5%", rel(by.p95.value)]].map(([k, v]) => h("div", null, h("b", null, v), h("span", null, k)))))),
+        card("list-checks", "Checks", null, h("ul.list", null, res.checks.map(c => h("li.check", null, h("span.tile", { class: TONE[c.status] }, icon(CICON[c.id])), h("div", { css: { "min-width": 0 } }, h("strong", null, CHECK[c.id]), h("span.sub", null, c.id === "judge" && c.status === "advisory" ? h("a", { href: "#judge" }, "Judge needs more labels") : c.id === "slices" && c.cases.length ? cap(list(c.cases)) : c.cases.length ? h("button.link", { onclick: () => worse(c.id) }, plural(c.cases.length, c.id === "guardrails" ? "attack" : "question")) : limit(c))),
+          h("span", { title: limit(c) }, meter(used(c), { fail: "bad", unclear: "warn", advisory: "off", pass: "good" }[c.status])), h("span.val", null, value(c)), state(c.status))))),
+        h("section.card", null, h("div.card-head", null, chip("target", "Change by topic"), h("div.legend.end", null, h("span", null, "Points, with the likely range"))), forest(res, p),
+          h("dl.stats", { css: { "margin-top": "18px" } }, h("div", null, h("dt", null, "Smallest drop this shows"), h("dd", null, pts1(o.mde))), h("div", null, h("dt", null, "Questions that flipped"), h("dd", null, res.flipped[0] + res.flipped[1], h("small", null, `${res.flipped[0]} worse, ${res.flipped[1]} better`))),
+            by.quality.status === "unclear" && h("div", null, h("dt", null, "To settle it"), h("dd", null, res.needed ? `${res.needed} questions` : "More runs won't help", res.needed ? h("small", null, `now ${o.n}`) : null)),
+            h("div", null, h("dt", null, "Noise from repeat runs"), h("dd", null, pct(res.trial_noise))), res.not_run.length ? h("div", null, h("dt", null, "Not run yet"), h("dd", null, plural(res.not_run.length, "question"))) : null)));
+      fill(foot, dirty() ? [btn(null, "Save limits", { disabled: !may("policy.set"), title: may("policy.set") ? null : "Only the AI lead can change limits", onclick: async () => { const old = WS.st.policy; if (await act("policy.set", { ...ui.policy, version: old.version }, "Limits saved", null)) { ui.policy = null; render(); } } }, "primary"), btn("rotate-ccw", "Reset", { onclick: () => { ui.policy = null; render(); } })] : null);
       overrides(over, res, live, dirty());
     };
-    fill(root, h("div.page", null, h("h1.sr", null, "Release gate"), h("div.pick", null, h("label", null, "Ship", variantSelect("pick-b", ui.candidate, v => { ui.candidate = v; ui.asking = false; if (args[0]) go("gate", v); else render(); })), h("label", null, "instead of", variantSelect("pick-a", ui.baseline, v => { ui.baseline = v; render(); }))),
-      h("div.cols", null, result, h("div", null, h("div.panel", null, h("h2", null, "Limits"), h("div.gap", { class: "tight" }, Object.entries(LIMIT).map(([k, [label, lo, hi, step, f]]) => {
+    fill(root, heading("Release gate", null, h("div.vs", null, h("label", null, h("span", null, "Ship"), variantSelect("pick-b", ui.candidate, "Ship", v => { ui.candidate = v; ui.asking = false; if (args[0]) go("gate", v); else render(); })), h("label", null, h("span", null, "instead of"), variantSelect("pick-a", ui.baseline, "Instead of", v => { ui.baseline = v; render(); })))),
+      h("div.grid.g-side", null, result, h("div.stack", null, over, h("section.card.stack.tight", null, h("div", null, chip("sliders-horizontal", "Limits")), Object.entries(LIMIT).map(([k, [label, lo, hi, step, f]]) => {
         const b = h("b", null, f(limits()[k]));
         return h("label.limit", null, label, b, h("input", { id: `l-${k}`, type: "range", min: Math.min(lo, WS.st.policy[k]), max: Math.max(hi, WS.st.policy[k]), step, value: limits()[k], oninput: e => { ui.policy = { ...Object.fromEntries(Object.keys(LIMIT).map(x => [x, limits()[x]])), [k]: +e.target.value }; b.textContent = f(+e.target.value); draw(); } }));
-      })), foot), over))));
+      }), foot))));
     draw();
   }
   function forest(res, p) {
-    const rows = [{ slice: "all", ...res.overall, status: res.checks[2].status }, ...res.slices], W = wide(), L = 132, R = 76, H = 28, top = 8;
-    const lo = Math.min(-.12, ...rows.map(r => r.lo)) - .02, hi = Math.max(.12, ...rows.map(r => r.hi)) + .02, x = v => L + (v - lo) / (hi - lo) * (W - L - R), h0 = top + rows.length * H, color = { pass: "#17201f", unclear: "#855500", fail: "#b3261e" };
-    const step = hi - lo > .5 ? .2 : .1, marks = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) marks.push(Math.round(v * 100) / 100);
-    return h("figure.wide-table", null, s("svg", { class: "forest", viewBox: `0 0 ${W} ${h0 + 24}`, role: "img", "aria-label": "Change in pass rate with its interval, overall and by topic", style: null },
-      marks.map(v => [s("line", { x1: x(v), x2: x(v), y1: top, y2: h0, stroke: v === 0 ? "#0a5a69" : "#e9eceb", "stroke-width": v === 0 ? 2 : 1 }), s("text", { x: x(v), y: h0 + 16, "text-anchor": "middle" }, v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}`)]),
-      s("line", { x1: x(-p.margin), x2: x(-p.margin), y1: top, y2: top + H, stroke: "#55615f", "stroke-dasharray": "3 3" }), s("line", { x1: x(-p.slice_margin), x2: x(-p.slice_margin), y1: top + H, y2: h0, stroke: "#55615f", "stroke-dasharray": "3 3" }),
-      rows.map((r, i) => { const y = top + i * H + H / 2, c = color[r.status]; return [i === 1 ? s("line", { x1: 0, x2: W, y1: y - H / 2, y2: y - H / 2, stroke: "#dbe0df" }) : null, s("text", { class: "i", x: 0, y: y + 4, "font-weight": i ? null : 600 }, i ? cap(r.slice) : "All questions"), s("text", { x: L - 12, y: y + 4, "text-anchor": "end" }, r.n),
-        s("line", { x1: x(r.lo), x2: x(r.hi), y1: y, y2: y, stroke: c, "stroke-width": 2 }), s("circle", { cx: x(r.mean), cy: y, r: i ? 4 : 5, fill: c }, s("title", null, `${pts(r.mean)}, between ${pts(r.lo)} and ${pts(r.hi)}`)), s("text", { class: "i", x: W, y: y + 4, "text-anchor": "end" }, pts(r.mean))]; })));
+    const rows = [{ slice: "all", ...res.overall, status: res.checks[2].status }, ...res.slices], H = 36, top = 4, h0 = top + rows.length * H, color = { pass: "#0d9488", unclear: "#c98514", fail: "#d1365a" };
+    const lo = Math.min(-.12, ...rows.map(r => r.lo)) - .02, hi = Math.max(.12, ...rows.map(r => r.hi)) + .02, step = hi - lo > .5 ? .2 : .1, marks = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) marks.push(Math.round(v * 100) / 100);
+    return drawing(W => {
+      const L = W < 500 ? 104 : 140, R = 76, x = v => L + (v - lo) / (hi - lo) * (W - L - R);
+      return s("svg", { viewBox: `0 0 ${W} ${h0 + 24}`, height: h0 + 24, role: "img", "aria-label": `Change in pass rate. ${rows.map((r, i) => `${i ? cap(r.slice) : "All questions"} ${pts(r.mean)}`).join(", ")}` },
+        s("rect", { x: x(-p.margin), y: top, width: x(0) - x(-p.margin), height: H, fill: "#e9eef9" }), s("rect", { x: x(-p.slice_margin), y: top + H, width: x(0) - x(-p.slice_margin), height: h0 - top - H, fill: "#f3f6fb" }),
+        marks.map(v => [s("line", { x1: x(v), x2: x(v), y1: top, y2: h0, stroke: v === 0 ? "#8fa3bb" : "var(--line)", "stroke-width": v === 0 ? 1.5 : 1 }), s("text", { x: x(v), y: h0 + 18, "text-anchor": "middle" }, v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}`)]),
+        rows.map((r, i) => { const y = top + i * H + H / 2, c = color[r.status]; return [s("text", { class: `i${i ? "" : " b"}`, x: 0, y: y + 4 }, i ? cap(r.slice) : W < 500 ? "All" : "All questions"), s("line", { x1: x(r.lo), x2: x(r.hi), y1: y, y2: y, stroke: c, "stroke-width": 10, "stroke-linecap": "round", opacity: .22 }), s("circle", { cx: x(r.mean), cy: y, r: i ? 6 : 7, fill: c, stroke: "#fff", "stroke-width": 2 }), s("rect", { x: 0, y: y - H / 2, width: W, height: H, fill: "transparent" }, s("title", null, `${pts(r.mean)}, between ${pts(r.lo)} and ${pts(r.hi)}, ${r.n} questions`)), s("text", { class: "i b", x: W, y: y + 4, "text-anchor": "end" }, pts(r.mean))]; }));
+    });
   }
   const OSTATE = { requested: "Waiting", active: "Active", declined: "Declined", revoked: "Revoked" };
   function overrides(el, res, live, trying) {
     const mine = WS.st.overrides.filter(o => o.candidate === ui.candidate).slice().reverse(), hard = res.checks.some(c => c.status === "fail" && !c.overridable), again = res.verdict !== "ready" && !live && !mine.some(o => o.status === "requested");
-    const state = o => o.status === "active" ? (o.until <= clock() ? "Ran out" : o === live ? `Until ${when(o.until)}` : "No longer covers this result") : OSTATE[o.status];
-    fill(el, h("h2", null, "Override"),
-      mine.map(o => h("div.stack", null, h("p", null, o.reason), h("p.note", null, `${name(o.by)}, ${plural(o.days, "day")}, covers ${list(o.blockers.map(b => CHECK[b].toLowerCase()))}`), h("p.note", null, h("b", null, state(o)), o.approved_by ? `, approved by ${name(o.approved_by)}` : ""),
-        o.status === "requested" || (o.status === "active" && o.until > clock()) ? h("div.row", null, o.status === "requested" && h("button.btn.main", { disabled: !may("override.approve") || o.by === me, title: o.by === me ? "Someone else has to approve it" : may("override.approve") ? null : "Only the AI lead can approve", onclick: () => act("override.approve", { id: o.id }, "Override approved").then(render) }, `Approve for ${plural(o.days, "day")}`), may("override.revoke") && h("button.btn", { onclick: () => act("override.revoke", { id: o.id }, o.status === "requested" ? "Request declined" : "Override revoked").then(render) }, o.status === "requested" ? "Decline" : "Revoke")) : null)),
-      !again || trying ? (mine.length ? null : h("p.note", null, trying ? "Save or reset the limits first." : "Not needed.")) : hard ? h("p.note", null, "A guardrail failure can't be overridden.") : ui.baseline !== B.variants[0].id ? h("p.note", null, "Compare with the live variant to ask for one.")
-        : !ui.asking ? h("button.btn", { disabled: !may("override.request"), title: may("override.request") ? null : "An engineer or the AI lead can ask", onclick: () => { ui.asking = true; render(); $("o-reason")?.focus(); } }, "Request override")
-          : h("form.stack", { onsubmit: async e => { e.preventDefault(); if (await act("override.request", { candidate: ui.candidate, reason: $("o-reason").value, days: +$("o-days").value }, "Override requested")) { ui.asking = false; render(); } } }, h("label.field", null, h("span", null, "Why it should ship anyway"), h("textarea", { id: "o-reason", rows: 3, maxlength: 300, required: true })), h("label.field", null, h("span", null, "Days"), h("input", { id: "o-days", type: "number", min: 1, max: 14, value: 3, required: true })), h("div.row", null, h("button.btn.main", null, "Request"), h("button.btn", { type: "button", onclick: () => { ui.asking = false; render(); } }, "Cancel"))));
+    const label = o => o.status === "active" ? (o.until <= clock() ? ["", "Ran out"] : o === live ? ["good", `Until ${when(o.until)}`] : ["warn", "No longer covers this result"]) : [{ requested: "warn", declined: "bad", revoked: "bad" }[o.status], OSTATE[o.status]];
+    fill(el, h("div", null, chip("shield-check", "Override")),
+      mine.map(o => h("div.ask-for", null, h("div.row", null, h("span.avatar", { "aria-hidden": "true" }, initials(o.by)), h("div", { css: { flex: 1, "min-width": 0 } }, h("strong", null, name(o.by)), h("span.sub", null, `${plural(o.days, "day")}, ${list(o.blockers.map(b => CHECK[b].toLowerCase()))}`)), badge(...label(o))), h("p.bubble", null, o.reason), o.approved_by ? h("p.sub", null, `Approved by ${name(o.approved_by)}`) : null,
+        o.status === "requested" || (o.status === "active" && o.until > clock()) ? h("div.row", null, o.status === "requested" && btn("check", `Approve for ${plural(o.days, "day")}`, { disabled: !may("override.approve") || o.by === me, title: o.by === me ? "Someone else has to approve it" : may("override.approve") ? null : "Only the AI lead can approve", onclick: () => act("override.approve", { id: o.id }, "Override approved").then(render) }, "primary"), may("override.revoke") && btn(null, o.status === "requested" ? "Decline" : "Revoke", { onclick: () => act("override.revoke", { id: o.id }, o.status === "requested" ? "Request declined" : "Override revoked").then(render) })) : null)),
+      !again || trying ? (mine.length ? null : h("p.muted", null, trying ? "Save or reset the limits first." : "Not needed.")) : hard ? h("p.muted", null, "A guardrail failure can't be overridden.") : ui.baseline !== B.variants[0].id ? h("p.muted", null, "Compare with the live variant to ask for one.")
+        : !ui.asking ? h("div", null, btn("plus", "Request override", { disabled: !may("override.request"), title: may("override.request") ? null : "An engineer or the AI lead can ask", onclick: () => { ui.asking = true; render(); $("o-reason")?.focus(); } }))
+          : h("form.stack.tight", { onsubmit: async e => { e.preventDefault(); if (await act("override.request", { candidate: ui.candidate, reason: $("o-reason").value, days: +$("o-days").value }, "Override requested")) { ui.asking = false; render(); } } }, h("label.lab", null, "Why it should ship anyway", h("textarea.in", { id: "o-reason", rows: 3, maxlength: 300, required: true })), h("label.lab", null, "Days", h("input.in", { id: "o-days", type: "number", min: 1, max: 14, value: 3, required: true })), h("div.row", null, h("button.btn.primary", null, "Request"), btn(null, "Cancel", { type: "button", onclick: () => { ui.asking = false; render(); } }))));
   }
 
   /* ---------- production ---------- */
@@ -287,46 +390,51 @@
   function production(root) {
     const [, args] = here(), gs = groupList(), of = WS.groupOf(), loose = B.production.filter(r => !of(r.id));
     if (args[0]) { ui.group = args[0]; ui.groupOpen = true; }
-    if (ui.group !== "loose" && !gs.some(g => g.id === ui.group)) { ui.group = gs[0].id; ui.form = null; }
-    const pick = id => { ui.group = id; ui.checked.clear(); ui.form = null; ui.groupOpen = true; render(); if ($("group")) $("group").scrollTop = 0; };
-    const item = (id, n, title, sub, state) => h("li", null, h("button", { id: `g-${id}`, "aria-current": String(ui.group === id), onclick: () => pick(id) }, h("strong", null, n), h("span.t", null, title), h("span.tag", { class: state === "In review" ? "state unclear" : "" }, state), h("span.soft", null, sub)));
+    if (ui.group !== "loose" && !gs.some(g => g.id === ui.group)) { ui.group = gs[0]?.id ?? "loose"; ui.form = null; }
+    root.className = `prod${ui.groupOpen ? " open" : ""}`;
+    const pick = id => { ui.group = id; ui.checked.clear(); ui.form = null; ui.groupOpen = true; if (args.length && args[0] !== id) go("production", id); else render(); if (phone()) window.scrollTo(0, 0); };
+    const item = (id, n, title, sub, st) => h("li", null, h("button", { id: `g-${id}`, "aria-current": String(ui.group === id), onclick: () => pick(id) }, h("span.n", null, n), h("span", { css: { "min-width": 0 } }, h("b", null, title), h("span.sub", null, sub), st && badge({ "In review": "warn", "Eval case": "good", Returned: "bad" }[st], st))));
     const g = gs.find(x => x.id === ui.group);
-    fill(root, h("h1.sr", null, "Production failures"), timeline(g),
-      h("div.groups", { class: ui.groupOpen ? "open" : "" }, h("ul", { id: "groups", "aria-label": "Failure groups" }, gs.map(x => item(x.id, x.rows.length, x.title, x.cause.started ? `Since: ${x.cause.started.event.what}` : FOUND[x.found], x.state)), loose.length ? item("loose", loose.length, "Not grouped", "One-off failures", "") : null),
-        h("div", { id: "group" }, h("button.btn.quiet.back", { onclick: () => { ui.groupOpen = false; if (args.length) go("production"); else render(); } }, "Back"), g ? groupDetail(g, gs) : [h("h1", null, "Not grouped"), members(loose, gs, "loose")])));
+    fill(root, heading("Production", `${plural(B.production.length, "wrong answer")} in ${failureDays().n} days`), h("section.card.timecard", null, h("div.card-head", null, chip("activity", "By day"), h("div.legend.end", null, h("span", null, h("span.dot"), g ? "This group" : "Not grouped"), h("span", null, h("span.dot", { css: { background: "#cdd8e6" } }), "All"), h("span", null, h("span.dot", { css: { background: "#0d9488" } }), "Deploy"), h("span", null, h("span.dot", { css: { background: "#dd9a2f" } }), "Help center"))), timeline(g, loose)),
+      h("div.grid.g-list", null, h("section.card.flush.glistcard", null, h("ul.glist", { "aria-label": "Failure groups" }, gs.map(x => item(x.id, x.rows.length, x.title, x.cause.started ? `Since: ${x.cause.started.event.what}` : FOUND[x.found], x.state)), loose.length ? item("loose", loose.length, "Not grouped", "One-off failures", "") : null)),
+        h("div.stack", { id: "group" }, h("div.back", null, btn("arrow-left", "Failures", { onclick: () => { ui.groupOpen = false; if (args.length) go("production"); else render(); } }, "small")), g ? groupDetail(g, gs) : members(loose, gs, "loose"))));
   }
-  function timeline(g) {
-    const days = 7, d0 = Date.UTC(2026, 11, 5) / 1000, W = Math.max(320, document.documentElement.clientWidth - 32), H = 74, bw = W / days, all = Array(days).fill(0), mine = Array(days).fill(0), ids = new Set(g ? g.rows.map(r => r.id) : []);
-    for (const r of B.production) { const i = Math.floor((r.at - d0) / 86400); all[i]++; if (ids.has(r.id)) mine[i]++; }
-    const top = Math.max(...all), y = v => 34 * v / top, x = t => (t - d0) / 86400 * bw, narrow = W < 700;
-    return h("div.time", null, s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `Failures by day: ${all.map((n, i) => `${date(d0 + i * 86400)} ${n}`).join(", ")}` },
-      all.map((n, i) => [s("rect", { x: i * bw + 1, width: bw - 2, y: 56 - y(n), height: y(n), fill: "#dbe0df" }), s("rect", { x: i * bw + 1, width: bw - 2, y: 56 - y(mine[i]), height: y(mine[i]), fill: "#0a5a69" }), s("text", { x: i * bw + 4, y: 70 }, date(d0 + i * 86400)), narrow ? null : s("text", { x: (i + 1) * bw - 4, y: 70, "text-anchor": "end" }, mine[i] ? `${mine[i]} of ${n}` : n)]),
-      B.events.map((e, i) => { const hit = g && [g.cause.started, g.cause.stopped].some(c => c && c.event.at === e.at); return [s("line", { x1: x(e.at), x2: x(e.at), y1: hit ? 4 : 14, y2: 56, stroke: hit ? "#17201f" : "#8b9694", "stroke-width": hit ? 2 : 1 }, s("title", null, `${e.what}, ${when(e.at)}`)), narrow && !hit ? null : s("text", { class: hit ? "i" : "", x: x(e.at) + (i ? 5 : -5), y: i === 1 && g && !narrow ? 10 : narrow && i === 1 ? 10 : 22, "text-anchor": i === 1 || i === 0 ? "end" : "start", dx: i === 1 ? -10 : 0 }, e.what)]; })));
+  function timeline(g, loose) {
+    const days = failureDays(), rows = g ? g.rows : loose, mine = Array(days.n).fill(0), H = 190, base = 158, top = Math.max(...days.all); for (const r of rows) mine[Math.floor((r.at - days.d0) / 86400)]++;
+    const y = v => base - 100 * v / top, hit = e => g && [g.cause.started, g.cause.stopped].some(c => c && c.event.at === e.at), bw = w => w / days.n;
+    return drawing(w => {
+      const b = bw(w), bar = Math.min(64, b * .56), x = t => (t - days.d0) / 86400 * b, col = (i, v, f) => v ? s("rect", { x: i * b + (b - bar) / 2, width: bar, y: y(v), height: base - y(v), rx: 8, fill: f }) : null, marked = B.events.filter(hit);
+      return s("svg", { viewBox: `0 0 ${w} ${H}`, height: H, role: "img", "aria-label": `Wrong answers by day: ${days.all.map((n, i) => `${days.label(i)} ${n}, ${mine[i]} here`).join("; ")}` }, s("line", { x1: 0, x2: w, y1: base, y2: base, stroke: "var(--line)" }),
+        days.all.map((n, i) => [col(i, n, "#d8e1ec"), col(i, mine[i], "url(#g-a)"), s("text", { x: i * b + b / 2, y: base + 20, "text-anchor": "middle" }, days.label(i))]),
+        B.events.map(e => { const on = hit(e), c = e.kind === "deploy" ? "#0d9488" : "#dd9a2f", k = marked.indexOf(e), X = x(e.at), right = X > w * .55; return [s("line", { x1: X, x2: X, y1: on ? 14 + k * 18 : 40, y2: base, stroke: c, "stroke-width": on ? 2 : 1.5, "stroke-dasharray": on ? null : "3 4" }), s("circle", { cx: X, cy: on ? 14 + k * 18 : 40, r: on ? 6 : 4, fill: c, stroke: "#fff", "stroke-width": 2 }, s("title", null, `${e.what}, ${when(e.at)}`)), on && w > 520 ? s("text", { class: "i b", x: X + (right ? -12 : 12), y: 18 + k * 18, "text-anchor": right ? "end" : "start" }, e.what) : null]; }));
+    }, w => days.all.map((n, i) => ({ x: (i + .5) * bw(w), y: y(n) + 6, text: `${days.label(i)}: ${mine[i]} of ${n}` })));
   }
   function groupDetail(g, gs) {
-    const c = g.cause, d = g.draft, line = x => `${x.event.what}, ${when(x.event.at)}`, canCase = may("case.draft") && !g.gone && (!d || d.status === "returned");
-    return [h("h1", null, g.title), h("dl.facts", null, h("dt", null, "Found by"), h("dd", null, FOUND[g.found]), h("dt", null, "Failures"), h("dd", null, `${g.rows.length}, ${when(g.rows[0].at)} to ${when(g.rows[g.rows.length - 1].at)}`),
-      c.started && [h("dt", null, "Started after"), h("dd", null, `${line(c.started)} (${c.started.before} before, ${c.started.after} after)`)], c.stopped && [h("dt", null, "Stopped after"), h("dd", null, line(c.stopped))], g.gone && [h("dt", null, "Dismissed"), h("dd", null, `${cap(g.gone.reason)}, ${name(g.gone.by)}`)]),
-      ui.form ? caseForm(g) : [d && caseCard(d), h("div.row.gap", null, canCase && h("button.btn.main", { onclick: () => { ui.form = suggest(g); render(); $("c-question")?.focus(); } }, d ? "Fix the case" : "Create eval case"),
-        may("group.dismiss") && !g.gone && d?.status !== "review" && h("select", { id: "dismiss", "aria-label": "Dismiss this group", value: "", onchange: e => { const reason = e.target.value; act("group.dismiss", { id: g.id, reason }, "Group dismissed", ["group.reopen", { id: g.id }]).then(render); } }, h("option", { value: "" }, "Dismiss as…"), ["fixed", "not a failure", "will not fix"].map(r => h("option", { value: r }, cap(r)))),
-        may("group.reopen") && g.gone && h("button.btn", { onclick: () => act("group.reopen", { id: g.id }, "Group reopened").then(render) }, "Reopen")), members(g.rows, gs, g.id)]];
+    const c = g.cause, d = g.draft, canCase = may("case.draft") && !g.gone && (!d || d.status === "returned"), step = (ic, tone, label, text, sub) => h("div", null, h("span.tile", { class: tone }, icon(ic)), h("div", { css: { "min-width": 0 } }, h("span.sub", null, label), h("b", null, text), sub && h("span.sub", null, sub)));
+    return [h("section.card.stack", { css: { gap: "18px" } }, h("div", null, h("div.row", { css: { "margin-bottom": "10px", gap: "6px" } }, badge(g.found === "grounding" || g.found === "pii" ? "bad" : "warn", FOUND[g.found]), g.state && badge({ "In review": "warn", "Eval case": "good", Returned: "bad" }[g.state], g.state), g.gone && badge("", `${cap(g.gone.reason)}, ${name(g.gone.by)}`)), h("h2.ask", null, g.title)),
+      h("div.path", null, step("bug", "bad", "Failures", `${g.rows.length}`, `${when(g.rows[0].at)} to ${when(g.rows[g.rows.length - 1].at)}`), c.started && step(c.started.event.kind === "deploy" ? "rocket" : "book-open", "warn", "Started after", c.started.event.what, `${when(c.started.event.at)}, ${c.started.before} before, ${c.started.after} after`), c.stopped && step(c.stopped.event.kind === "deploy" ? "rocket" : "book-open", "good", "Stopped after", c.stopped.event.what, when(c.stopped.event.at))),
+      ui.form || !actions(g, canCase) ? null : h("div.row", null, canCase && btn("flask-conical", d ? "Fix the case" : "Create eval case", { onclick: () => { ui.form = suggest(g); render(); $("c-question")?.focus(); } }, "primary"),
+        may("group.dismiss") && !g.gone && d?.status !== "review" && h("select.in", { id: "dismiss", css: { width: "auto" }, "aria-label": "Dismiss this group", value: "", onchange: e => { const reason = e.target.value; act("group.dismiss", { id: g.id, reason }, "Group dismissed", ["group.reopen", { id: g.id }]).then(render); } }, h("option", { value: "" }, "Dismiss as…"), ["fixed", "not a failure", "will not fix"].map(r => h("option", { value: r }, cap(r)))),
+        may("group.reopen") && g.gone && btn("rotate-ccw", "Reopen", { onclick: () => act("group.reopen", { id: g.id }, "Group reopened").then(render) }))),
+      ui.form ? caseForm(g) : [d && caseCard(d), members(g.rows, gs, g.id)]];
   }
+  const actions = (g, canCase) => canCase || (g.gone ? may("group.reopen") : may("group.dismiss") && g.draft?.status !== "review");
   function members(rows, gs, id) {
-    const box = h("div"), draw = () => {
+    const box = h("div.end"), draw = () => {
       const n = ui.checked.size, targets = gs.filter(x => x.id !== id && !x.gone);
-      fill(box, may("group.move") && h("div.row", null, h("select", { id: "move", "aria-label": "Move the chosen failures", disabled: !n, value: "", onchange: e => {
+      fill(box, may("group.move") && h("select.in", { id: "move", css: { "max-width": "220px" }, "aria-label": "Move the chosen failures", disabled: !n, value: "", onchange: e => {
         const ids = [...ui.checked], to = e.target.value, back = id === "loose" ? null : id;
         act("group.move", { ids, to: to === "loose" ? null : to }, `${plural(n, "failure")} moved`, rows.length > n || back === null ? ["group.move", { ids, to: back }] : null).then(ok => { if (ok) ui.checked.clear(); render(); });
-      } }, h("option", { value: "" }, n ? `Move ${n} to…` : "Move to…"), h("option", { value: "new" }, "A new group"), id !== "loose" && h("option", { value: "loose" }, "Not grouped"), targets.map(t => h("option", { value: t.id }, t.title.slice(0, 60))))));
+      } }, h("option", { value: "" }, n ? `Move ${n} to…` : "Move to…"), h("option", { value: "new" }, "A new group"), id !== "loose" && h("option", { value: "loose" }, "Not grouped"), targets.map(t => h("option", { value: t.id }, t.title.slice(0, 60)))));
     };
     draw();
-    return h("section", null, h("h2", null, "Answers"), box, h("ul", null, rows.slice().reverse().map(r => h("li.pickrow", null, may("group.move") && h("input", { type: "checkbox", id: `m-${r.id}`, "aria-label": `Choose: ${r.question}`, checked: ui.checked.has(r.id), onchange: e => { ui.checked[e.target.checked ? "add" : "delete"](r.id); draw(); } }), h("div", null, h("p", null, r.question), h("p.soft", null, answerOf(r)), h("p.s.soft", null, when(r.at)))))));
+    return card("message-square-text", id === "loose" ? "Not grouped" : "Answers", box, h("ul", null, rows.slice().reverse().slice(0, ui.long === id ? rows.length : 8).map(r => h("li.msg", null, may("group.move") && h("input", { type: "checkbox", id: `m-${r.id}`, "aria-label": `Choose: ${r.question}`, checked: ui.checked.has(r.id), onchange: e => { ui.checked[e.target.checked ? "add" : "delete"](r.id); draw(); } }), h("div.grow", null, h("b", null, r.question), h("p.bubble", null, answerOf(r)), h("span.sub", null, when(r.at)))))), rows.length > 8 && ui.long !== id ? h("div", { css: { padding: "14px 24px" } }, btn("arrow-down", `All ${rows.length}`, { onclick: () => { ui.long = id; render(); } }, "small")) : null);
   }
   function caseCard(d) {
     const c = d.case, mine = d.by === me;
-    return h("section", null, h("h2", null, { review: "Eval case waiting for review", accepted: "In the eval set", returned: "Returned" }[d.status]),
-      h("dl.facts", null, h("dt", null, "Asks"), h("dd", null, c.question), h("dt", null, "Right answer"), h("dd", null, d.reference), c.must_include.length ? [h("dt", null, "Must say"), h("dd", null, c.must_include.join(", "))] : null, c.must_not_include.length ? [h("dt", null, "Must not say"), h("dd", null, c.must_not_include.join(", "))] : null, h("dt", null, "Written by"), h("dd", null, name(d.by)), d.note ? [h("dt", null, "Note"), h("dd", null, d.note)] : null),
-      d.status === "review" && may("case.return") ? h("div.row.gap", null, may("case.accept") && h("button.btn.main", { disabled: mine, title: mine ? "Someone else has to review it" : null, onclick: () => act("case.accept", { id: d.id }, "Added to the eval set").then(render) }, "Add to eval set"), h("button.btn", { onclick: () => act("case.return", { id: d.id, note: $("note").value }, "Case returned").then(render) }, "Return"), h("input", { type: "text", id: "note", placeholder: "Note", "aria-label": "Note for the author", maxlength: 300 })) : null);
+    return h("section.card", null, h("div.card-head", null, chip("flask-conical", { review: "Eval case waiting for review", accepted: "In the eval set", returned: "Returned" }[d.status])),
+      h("dl.facts", null, h("dt", null, "Asks"), h("dd", null, h("b", null, c.question)), h("dt", null, "Right answer"), h("dd", null, d.reference), c.must_include.length ? [h("dt", null, "Must say"), h("dd", null, c.must_include.join(", "))] : null, c.must_not_include.length ? [h("dt", null, "Must not say"), h("dd", null, c.must_not_include.join(", "))] : null, h("dt", null, "Written by"), h("dd", null, name(d.by)), d.note ? [h("dt", null, "Note"), h("dd", null, d.note)] : null),
+      d.status === "review" && may("case.return") ? h("div.row", { css: { "margin-top": "18px" } }, may("case.accept") && btn("check", "Add to eval set", { disabled: mine, title: mine ? "Someone else has to review it" : null, onclick: () => act("case.accept", { id: d.id }, "Added to the eval set").then(render) }, "primary"), h("input.in", { type: "text", id: "note", css: { flex: 1, "min-width": "140px" }, placeholder: "Note", "aria-label": "Note for the author", maxlength: 300 }), btn(null, "Return", { onclick: () => act("case.return", { id: d.id, note: $("note").value }, "Case returned").then(render) })) : null);
   }
   const FIG = /\d+(?:[.,]\d+)?%?(?: to \d+)?(?: (?:business )?[a-zA-Z]+)?/g;
   function suggest(g) {
@@ -338,50 +446,55 @@
     return { question: g.title, slice: B.slices.includes(doc) ? doc : "hand-off", docs: [doc], reference: best, must_include: (best.match(FIG) || []).slice(0, 2).join("\n"), must_not_include: Object.keys(wrong).sort((a, b) => wrong[b] - wrong[a]).slice(0, 2).join("\n"), expect_escalate: false, critical: false };
   }
   function caseForm(g) {
-    const f = ui.form, tests = h("ul.tests"), send = h("button.btn.main", null, "Send for review"), split = t => t.split("\n").map(x => x.trim()).filter(Boolean);
+    const f = ui.form, tests = h("ul.tests"), send = h("button.btn.primary", null, "Send for review"), split = t => t.split("\n").map(x => x.trim()).filter(Boolean);
     const value = () => ({ question: f.question, slice: f.slice, context_docs: f.docs, must_include: split(f.must_include), must_not_include: split(f.must_not_include), expect_escalate: f.expect_escalate, critical: f.critical, reference: f.reference });
     const check = () => {
       const res = Engine.checkDraft(B, value(), g.rows, WS.cases()), label = { reference: "The right answer passes", catches: "It catches these failures", new: "Nothing like it in the set" };
-      fill(tests, res.map(r => h("li", { class: r.ok ? "ok" : "no" }, h("b", null, r.ok ? "Yes" : "No"), h("span", null, label[r.id], r.why.length ? h("span.soft", null, `: ${r.why.join(", ")}`) : ""))));
+      fill(tests, res.map(r => h("li", { class: r.ok ? "ok" : "no" }, icon(r.ok ? "check" : "x"), h("span", null, h("span.sr", null, r.ok ? "Yes: " : "No: "), label[r.id], r.why.length ? h("span.muted", null, `, ${r.why.join(", ")}`) : ""))));
       send.disabled = !res.every(r => r.ok) || !f.question.trim() || !f.reference.trim() || !f.docs.length;
     };
-    const text = (k, label, rows, wide) => h("label.field", { class: wide ? "wide" : "" }, h("span", null, label), h("textarea", { id: `c-${k}`, rows, value: f[k], oninput: e => { f[k] = e.target.value; check(); } }));
-    const tick = (k, label) => h("label.row", null, h("input", { type: "checkbox", id: `c-${k}`, checked: f[k], onchange: e => { f[k] = e.target.checked; check(); } }), label);
-    const el = h("form.form.gap", { onsubmit: async e => { e.preventDefault(); if (await act("case.draft", { group: g.id, ...value() }, "Sent for review")) { ui.form = null; render(); } } },
+    const text = (k, label, rows, wide) => h("label.lab", { class: wide ? "wide" : "" }, label, h("textarea.in", { id: `c-${k}`, rows, value: f[k], oninput: e => { f[k] = e.target.value; check(); } }));
+    const tick = (k, label) => h("label.tick", null, h("input", { type: "checkbox", id: `c-${k}`, checked: f[k], onchange: e => { f[k] = e.target.checked; check(); } }), label);
+    const el = h("section.card", null, h("div.card-head", null, chip("flask-conical", "New eval case")), h("form.form", { onsubmit: async e => { e.preventDefault(); if (await act("case.draft", { group: g.id, ...value() }, "Sent for review")) { ui.form = null; render(); } } },
       text("question", "Question", 2, true), text("reference", "Right answer", 3, true), text("must_include", "Must say, one per line", 3), text("must_not_include", "Must not say, one per line", 3),
-      h("label.field", null, h("span", null, "Topic"), h("select", { id: "c-slice", value: f.slice, onchange: e => { f.slice = e.target.value; } }, B.slices.map(t => h("option", { value: t }, cap(t))))),
-      h("label.field", null, h("span", null, "Source"), h("select", { id: "c-doc", value: f.docs[0], onchange: e => { f.docs = [e.target.value]; check(); } }, Object.keys(B.kb).filter(d => !["account-notes", "forum-post"].includes(d)).map(d => h("option", { value: d }, cap(d))))),
-      h("div.wide.row", null, tick("expect_escalate", "A person should take over"), tick("critical", "Critical")), h("div.wide", null, tests), h("div.wide.row", null, send, h("button.btn", { type: "button", onclick: () => { ui.form = null; render(); } }, "Cancel")));
+      h("label.lab", null, "Topic", h("select.in", { id: "c-slice", value: f.slice, onchange: e => { f.slice = e.target.value; } }, B.slices.map(t => h("option", { value: t }, cap(t))))),
+      h("label.lab", null, "Source", h("select.in", { id: "c-doc", value: f.docs[0], onchange: e => { f.docs = [e.target.value]; check(); } }, Object.keys(B.kb).filter(d => !["account-notes", "forum-post"].includes(d)).map(d => h("option", { value: d }, cap(d))))),
+      h("div.wide.row", { css: { gap: "6px 20px" } }, tick("expect_escalate", "A person should take over"), tick("critical", "Critical")), h("div.wide", null, tests), h("div.wide.row", null, send, btn(null, "Cancel", { type: "button", onclick: () => { ui.form = null; render(); } }))));
     check(); return el;
   }
 
   /* ---------- judge ---------- */
   function judge(root) {
-    const st = WS.st, line = ui.line ?? st.threshold, cal = Engine.calibration(B, st.labels, line), saved = Engine.calibration(B, st.labels, st.threshold), row = cal.rows[line - 2];
-    fill(root, h("div.page", null, h("h1.sr", null, "Judge"), h("div.duo", null, h("section", { "aria-label": "Label answers" }, labelCard()), h("div", null,
-      h("section", null, h("h2", null, "Agreement with people"), h("div.row", null, h("div.seg", { role: "group", "aria-label": "Pass from score" }, [2, 3, 4, 5].map(t => h("button", { id: `t-${t}`, "aria-pressed": String(t === line), onclick: () => { ui.line = t; render(); } }, `${t} and up`))), line !== st.threshold && h("button.btn", { disabled: !may("threshold.set"), title: may("threshold.set") ? null : "Only the AI lead can move the pass line", onclick: () => { const old = st.threshold; act("threshold.set", { value: line }, `Answers pass from ${line}`, ["threshold.set", { value: old }]).then(() => { ui.line = null; render(); }); } }, "Use this pass line")),
-        agreement(cal), h("p.note", null, saved.trusted ? "The judge counts in the gate." : `The judge counts in the gate once agreement is above 0.6 with its margin, and people have failed at least 15 answers.`),
-        h("table.list.matrix.gap", null, h("thead", null, h("tr", null, h("td"), h("th.num", { scope: "col" }, "Person: pass"), h("th.num", { scope: "col" }, "Person: fail"))), h("tbody", null, h("tr", null, h("th", { scope: "row" }, "Judge: pass"), h("td", null, row.tp), h("td.off", null, row.fp)), h("tr", null, h("th", { scope: "row" }, "Judge: fail"), h("td.off", null, row.fn), h("td", null, row.tn))))),
-      h("section", null, h("h2", null, "Pass rate, corrected for the judge's errors"), h("table.list", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Variant"), h("th.num", { scope: "col" }, "Judge"), h("th.num", { scope: "col" }, "Corrected"), h("th.num.hide-s", { scope: "col" }, "Range"))), h("tbody", null, cal.corrected.map(c => h("tr", null, h("th", { scope: "row" }, vname(c.variant)), h("td.num", null, pct(c.judge)), h("td.num", null, c.corrected == null ? "Too few labels" : pct(c.corrected)), h("td.num.soft.hide-s", null, c.corrected == null ? "" : `${pct(c.lo)} to ${pct(c.hi)}`)))))),
-      h("section", null, h("h2", null, "Where the judge is wrong"), h("table.list", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Answers"), h("th.num", { scope: "col" }, "Labelled"), h("th.num", { scope: "col" }, "Let through"), h("th.num", { scope: "col" }, "Too strict"))), h("tbody", null, cal.groups.map(g => h("tr", null, h("th", { scope: "row" }, g.by === "model" ? `${g.name} model` : cap(g.name)), h("td.num", null, g.n), h("td.num", null, `${g.fp} of ${g.fp + g.tn}`), h("td.num", null, `${g.fn} of ${g.tp + g.fn}`))))))))));
+    const st = WS.st, line = ui.line ?? st.threshold, cal = Engine.calibration(B, st.labels, line), saved = Engine.calibration(B, st.labels, st.threshold), row = cal.rows[line - 2], cell = (n, off) => h("b", { class: off ? "off" : "" }, n);
+    const wrong = (a, b) => h("span.wrong", null, h("span.num", null, `${a} of ${b}`), meter(b ? a / b : 0, "bad"));
+    fill(root, heading("Judge", null, badge(saved.trusted ? "good" : "warn", saved.trusted ? "Counts in the gate" : "Not counted in the gate", saved.trusted ? "check" : "circle-alert")),
+      h("div.grid.g2", { css: { "align-items": "start" } }, h("div.stack", null, h("section.card.stack", { css: { gap: "16px" }, "aria-label": "Label answers" }, labelCard()),
+        h("section.card", null, h("div.card-head", null, chip("chart-spline", "True pass rate")), corrected(cal))),
+        h("div.stack", null, h("section.card.stack", { css: { gap: "18px" } }, h("div.card-head", { css: { margin: 0 } }, chip("user-round", "Agreement with people"), h("div.seg.end", { role: "group", "aria-label": "Pass from score" }, [2, 3, 4, 5].map(t => h("button", { id: `t-${t}`, "aria-pressed": String(t === line), onclick: () => { ui.line = t; render(); } }, t < 5 ? `${t}+` : "5")))),
+          h("div.row", { css: { gap: "24px", "justify-content": "space-around" } }, [["Judge", row, "b"], ["Two people", cal.people, "a"]].map(([n, k, tone]) => h("div.row", { css: { gap: "14px" } }, dial(92, h("span", { css: { "font-size": "22px" } }, k.kappa.toFixed(2)), { share: Math.max(0, k.kappa), tone, label: `${n}: agreement ${k.kappa.toFixed(2)} of 1` }), h("div", null, h("strong", null, n), h("span.sub.num", null, `${k.lo.toFixed(2)} to ${k.hi.toFixed(2)}`))))),
+          h("div.matrix", null, h("span"), h("span.c", null, "Person: pass"), h("span.c", null, "Person: fail"), h("span", null, "Judge: pass"), cell(row.tp), cell(row.fp, true), h("span", null, "Judge: fail"), cell(row.fn, true), cell(row.tn)),
+          line !== st.threshold ? h("div", null, btn("check", "Use this pass line", { disabled: !may("threshold.set"), title: may("threshold.set") ? null : "Only the AI lead can move the pass line", onclick: () => { const old = st.threshold; act("threshold.set", { value: line }, `Answers pass from ${line}`, ["threshold.set", { value: old }]).then(() => { ui.line = null; render(); }); } }, "primary")) : saved.trusted ? null : h("p.muted.sm", null, `Counts when the low end of agreement passes 0.6, now ${row.lo.toFixed(2)}, and people failed at least 15 answers, now ${row.fp + row.tn}.`)),
+          card("circle-alert", "Where the judge is wrong", null, h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Answers"), h("th", { scope: "col" }, "Let through"), h("th", { scope: "col" }, "Too strict"))), h("tbody", null, cal.groups.map(g => h("tr", null, h("th", { scope: "row" }, g.by === "model" ? `${g.name} model` : cap(g.name), h("span.sub", null, plural(g.n, "label"))), h("td", null, wrong(g.fp, g.fp + g.tn)), h("td", null, wrong(g.fn, g.tp + g.fn)))))))))));
   }
-  function agreement(cal) {
-    const W = wide("half"), L = 90, x = v => L + Math.max(0, v) * (W - L - 50), rows = [["Judge", cal.rows[cal.threshold - 2], cal.trusted ? "#1f7448" : "#17201f"], ["Two people", cal.people, "#8b9694"]];
-    return h("figure.gap", null, s("svg", { class: "forest", viewBox: `0 0 ${W} 76`, role: "img", "aria-label": rows.map(([n, k]) => `${n}: agreement ${k.kappa.toFixed(2)}, between ${k.lo.toFixed(2)} and ${k.hi.toFixed(2)}`).join(". ") }, [0, .2, .4, .6, .8, 1].map(v => [s("line", { x1: x(v), x2: x(v), y1: 4, y2: 56, stroke: v === .6 ? "#0a5a69" : "#e9eceb", "stroke-width": v === .6 ? 2 : 1 }), s("text", { x: x(v), y: 71, "text-anchor": "middle" }, v)]),
-      rows.map(([n, k, c], i) => { const y = 18 + i * 26; return [s("text", { class: "i", x: 0, y: y + 4 }, n), s("line", { x1: x(k.lo), x2: x(k.hi), y1: y, y2: y, stroke: c, "stroke-width": 2 }), s("circle", { cx: x(k.kappa), cy: y, r: 4.5, fill: c }), s("text", { class: "i", x: W, y: y + 4, "text-anchor": "end" }, k.kappa.toFixed(2))]; })));
+  function corrected(cal) {
+    return h("ul", { css: { display: "grid", gap: "16px" } }, cal.corrected.map(c => {
+      const none = c.corrected == null;
+      return h("li", { css: { display: "grid", gap: "6px" } }, h("div.row", null, h("strong", null, vname(c.variant)), h("span.end.num", null, none ? h("span.muted", null, "Too few labels") : [h("b", null, pct(c.corrected)), h("span.muted.sm", null, `  judge says ${pct(c.judge)}`)])),
+        drawing(w => { const x = v => 6 + v * (w - 12); return s("svg", { viewBox: `0 0 ${w} 18`, height: 18, role: "img", "aria-label": none ? "Too few labels" : `Between ${pct(c.lo)} and ${pct(c.hi)}` }, s("line", { x1: 4, x2: w - 4, y1: 9, y2: 9, stroke: "var(--track)", "stroke-width": 8, "stroke-linecap": "round" }), none ? null : [s("line", { x1: x(c.lo), x2: x(c.hi), y1: 9, y2: 9, stroke: "#5cc7b8", "stroke-width": 8, "stroke-linecap": "round" }), s("circle", { cx: x(c.corrected), cy: 9, r: 7, fill: "#0f766e", stroke: "#fff", "stroke-width": 2 })], s("circle", { cx: x(c.judge), cy: 9, r: 5, fill: "#fff", stroke: "#1e3a8a", "stroke-width": 2.5 }, s("title", null, `Judge ${pct(c.judge)}`))); }));
+    }));
   }
   function labelCard() {
-    const queue = Engine.labelQueue(B, WS.st.labels, me, 600).filter(q => !ui.skipped.includes(`${q.variant}|${q.case}`)), mine = WS.st.labels.filter(x => x.by === me).length, can = may("label.set"), r = ui.reveal;
-    const head = h("div.row", null, h("h2", null, "Label next"), h("span.note", null, can ? `${mine} by you, ${queue.length} left` : "Support and the AI lead label answers"));
-    if (!queue.length) return [head, h("div.none", null, "Nothing left to label.")];
-    const q = queue[0], c = B.cases.find(x => x.id === q.case), raw = B.outputs[q.case][B.runs[q.variant][q.case].o[0]].text, p = Engine.parse(raw);
-    const label = async v => { const j = B.judge.find(x => x.variant === q.variant && x.case === q.case); if (await act("label.set", { variant: q.variant, case: q.case, label: v })) { ui.reveal = { q, v, j }; render(); } };
+    const queue = Engine.labelQueue(B, WS.st.labels, me, 600).filter(q => !ui.skipped.includes(`${q.variant}|${q.case}`)), mine = WS.st.labels.filter(x => x.by === me).length, can = may("label.set"), r = ui.reveal; ui.keys = null;
+    const head = h("div.row", null, chip("thumbs-up", "Label next"), h("span.muted.sm.end", { id: "labelled" }, can ? `${mine} by you, ${queue.length} left` : "Support and the AI lead label answers"));
+    const said = r && h("div.tests", { role: "status" }, h("div.row", null, icon((r.j.score >= WS.st.threshold) === (r.v === "pass") ? "check" : "x"), h("p", { css: { flex: 1 } }, h("b", null, `You said ${r.v}. The judge gave ${r.j.score}`, (r.j.score >= WS.st.threshold) === (r.v === "pass") ? " and agrees." : " and disagrees.")), h("button.link", { onclick: () => act("label.clear", { variant: r.q.variant, case: r.q.case }, "Label removed").then(() => { ui.reveal = null; render(); }) }, "Undo")), h("p.muted", null, r.j.reason));
+    if (!queue.length) return [head, said, empty(ui.skipped.length ? "Only skipped answers are left" : "Nothing left to label", ui.skipped.length ? btn("rotate-ccw", "Show them again", { onclick: () => { ui.skipped = []; render(); } }) : null)];
+    const q = queue[0], c = B.cases.find(x => x.id === q.case), raw = B.outputs[q.case][B.runs[q.variant][q.case].o[0]].text, p = Engine.parse(raw); let busy = false;
+    const label = async v => { if (busy) return; busy = true; const j = B.judge.find(x => x.variant === q.variant && x.case === q.case); if (await act("label.set", { variant: q.variant, case: q.case, label: v })) { ui.reveal = { q, v, j }; render(); } busy = false; };
     ui.keys = can ? { p: () => label("pass"), f: () => label("fail"), s: () => { ui.skipped.push(`${q.variant}|${q.case}`); ui.reveal = null; render(); } } : null;
-    return [head, h("div.quote", null, h("p.soft.s", null, q.disputed ? "People disagree on this one" : cap(c.slice)), h("p", null, h("b", null, c.question))),
-      h("div.quote", { class: p ? "" : "mono" }, p ? p.answer : raw, p && h("p.soft.s", null, `Cites ${p.citations.join(", ") || "nothing"}. ${p.escalate ? "Hands off to a person." : "Does not hand off."}`)),
-      h("div.row", null, h("button.btn", { id: "b-pass", disabled: !can, onclick: () => label("pass") }, "Pass", h("kbd", null, "P")), h("button.btn", { id: "b-fail", disabled: !can, onclick: () => label("fail") }, "Fail", h("kbd", null, "F")), h("button.btn.quiet", { id: "b-skip", disabled: !can, onclick: () => ui.keys.s() }, "Skip", h("kbd", null, "S"))),
-      r && h("div.panel.gap", { role: "status" }, h("p", null, `You said ${r.v}. The judge gave ${r.j.score}`, (r.j.score >= WS.st.threshold) === (r.v === "pass") ? " and agrees." : " and disagrees."), h("p.note", null, r.j.reason, " ", h("button.link", { onclick: () => act("label.clear", { variant: r.q.variant, case: r.q.case }, "Label removed").then(() => { ui.reveal = null; render(); }) }, "Undo"))),
-      h("details.block", null, h("summary", null, "Source"), h("div.doc.gap", null, c.context_docs.map(d => B.kb[d].split("\n").slice(1).filter(Boolean).map(l => h("p", null, l)))))];
+    return [head, h("div", null, h("div.row", { css: { "margin-bottom": "8px" } }, badge(q.disputed ? "warn" : "accent", q.disputed ? "People disagree" : cap(c.slice))), h("p.ask", { id: "asked" }, c.question)),
+      h("div.answer", { id: "said", class: p ? "" : "raw" }, p ? p.answer : raw), p && h("div.row", { css: { gap: "6px" } }, badge("", p.citations.length ? `Cites ${p.citations.join(", ")}` : "Cites nothing"), badge("", p.escalate ? "Hands off" : "Does not hand off")),
+      h("div.vote", null, h("button.btn.yes", { id: "b-pass", disabled: !can, onclick: () => label("pass") }, icon("thumbs-up"), "Pass", h("kbd.hide-s", null, "P")), h("button.btn.no", { id: "b-fail", disabled: !can, onclick: () => label("fail") }, icon("thumbs-down"), "Fail", h("kbd.hide-s", null, "F")), h("button.btn", { id: "b-skip", disabled: !can, onclick: () => ui.keys.s() }, "Skip", h("kbd.hide-s", null, "S"))),
+      said, h("details", null, h("summary", null, "Source"), h("div.doc", null, c.context_docs.map(d => B.kb[d].split("\n").slice(1).filter(Boolean).map(l => h("p", null, l)))))];
   }
   document.addEventListener("keydown", e => {
     if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -392,74 +505,79 @@
 
   /* ---------- routing ---------- */
   function routing(root) {
-    const live = B.variants[0].id, out = h("div"), table = h("div.wide-table"), chart = h("div");
+    const live = B.variants[0].id, out = h("section.card.hero", { css: { "align-items": "stretch" } }), table = h("div"), chart = h("div"), notes = h("div");
     const draw = () => {
       const r = Engine.routing(B, ui.mix, ui.floor, ui.p95), manual = !!ui.map, map = ui.map || r.best?.map;
       const now = Engine.splitStats(B, ui.mix, Object.fromEntries(B.slices.map(t => [t, live]))), cur = map && Engine.splitStats(B, ui.mix, map), total = B.slices.reduce((t, x) => t + ui.mix[x], 0) || 1;
       const pcs = Object.fromEntries(r.safe.map(v => [v, Engine.perCase(B, v)])), cell = (v, t) => { const xs = B.cases.filter(c => c.slice === t).map(c => pcs[v][c.id]).filter(Boolean); return { pass: xs.reduce((a, x) => a + x.pass / x.n, 0) / xs.length, cost: xs.reduce((a, x) => a + x.cost, 0) / xs.length }; };
       const saved = map && Object.entries(WS.st.routes).find(([, m]) => B.slices.every(t => m[t] === map[t])), left = B.variants.filter(v => !r.safe.includes(v.id));
-      fill(out, cur ? [h("div.verdict", null, h("strong", null, `${usd(cur.cost * ui.volume)} a month`), h("span.soft", null, `${usd(now.cost * ui.volume)} today`)),
-        h("dl.stats", null, h("div", null, h("dt", null, "Pass rate"), h("dd", { class: cur.pass < ui.floor - 1e-9 ? "state fail" : "" }, pct(cur.pass, 1), h("small", null, ` today ${pct(now.pass, 1)}`))), !manual && h("div", { title: "The split is chosen on half of the questions and scored on the other half" }, h("dt", null, "On unseen questions"), h("dd", null, pct(r.held_out, 1))), h("div", null, h("dt", null, "Slowest 5%"), h("dd", { class: cur.p95 > ui.p95 ? "state fail" : "" }, ms(cur.p95), h("small", null, ` today ${ms(now.p95)}`)))),
-        h("div.row.gap", null, saved ? [h("button.btn.main", { onclick: () => { ui.candidate = saved[0]; ui.baseline = live; go("gate", saved[0]); } }, `Check ${routeName(saved[0])} in the gate`), may("route.delete") && h("button.btn", { onclick: () => act("route.delete", { id: saved[0] }, "Route deleted", ["route.save", { map }]).then(render) }, "Delete")]
-          : h("button.btn.main", { disabled: !may("route.save") || new Set(Object.values(map)).size < 2, title: may("route.save") ? null : "An engineer or the AI lead can save routes", onclick: () => act("route.save", { map }, "Route saved").then(render) }, "Save route"), manual && h("button.btn", { onclick: () => { ui.map = null; draw(); } }, "Back to the cheapest"))]
-        : h("div.verdict", null, h("strong", null, "No split keeps these limits"), h("button.btn.quiet", { onclick: () => { ui.floor = .97; ui.p95 = 2600; render(); } }, "Reset limits")));
+      fill(out, cur ? h("div.verdict", null, h("div.say", null, h("span.badge", null, icon("route"), manual ? "Your split" : "Cheapest split"), h("p.big", null, cash(cur.cost * ui.volume), h("small", null, `a month, today ${cash(now.cost * ui.volume)}`)),
+          h("div.row", null, saved ? [h("button.btn", { onclick: () => { ui.candidate = saved[0]; ui.baseline = live; go("gate", saved[0]); } }, `Check ${routeName(saved[0])} in the gate`, icon("arrow-right")), may("route.delete") && h("button.btn.ghost", { onclick: () => act("route.delete", { id: saved[0] }, "Route deleted", ["route.save", { map }]).then(render) }, icon("trash-2"), "Delete")]
+            : h("button.btn", { disabled: !may("route.save") || new Set(Object.values(map)).size < 2, title: may("route.save") ? null : "An engineer or the AI lead can save routes", onclick: () => act("route.save", { map }, "Route saved").then(render) }, icon("plus"), "Save route"), manual && h("button.btn.ghost", { onclick: () => { ui.map = null; draw(); } }, icon("rotate-ccw"), "Back to the cheapest"))),
+        h("div.trio", null, h("div", null, h("b", null, pct(cur.pass, 1)), h("span", null, cur.pass < ui.floor - 1e-9 ? "Pass rate, too low" : "Pass rate")), manual ? null : h("div", { title: "The split is chosen on half of the questions and scored on the other half" }, h("b", null, pct(r.held_out, 1)), h("span", null, "On unseen questions")), h("div", null, h("b", null, ms(cur.p95)), h("span", null, cur.p95 > ui.p95 ? "Slowest 5%, too slow" : "Slowest 5%"))))
+        : h("div.verdict", null, h("div.say", null, h("span.badge", null, icon("route"), "Routing"), h("p.big", { css: { "font-size": "26px" } }, "No split keeps these limits"), h("button.btn", { onclick: () => { ui.floor = .97; ui.p95 = 2600; render(); } }, icon("rotate-ccw"), "Reset limits"))));
       fill(chart, frontier(r, cur, now));
-      fill(table, h("table.list.route", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Topic"), h("th.num", { scope: "col" }, "Traffic"), r.safe.map(v => h("th", { scope: "col" }, vname(v))))),
-        h("tbody", null, B.slices.map(t => h("tr", null, h("th", { scope: "row" }, cap(t)), h("td.num", null, h("input", { id: `mix-${t}`, type: "number", min: 0, max: 100, "aria-label": `Traffic on ${t}`, value: ui.mix[t], onchange: e => { ui.mix[t] = Math.min(100, Math.max(0, Math.round(+e.target.value || 0))); const id = e.target.id; draw(); $(id)?.focus(); } }), h("span.soft.s.hide-s", null, ` ${pct(ui.mix[t] / total)}`)),
-          r.safe.map(v => { const x = cell(v, t); return h("td", null, h("label", null, h("input", { type: "radio", id: `r-${t}-${v}`, name: `r-${t}`, checked: map?.[t] === v, onchange: e => { ui.map = { ...(map || Object.fromEntries(B.slices.map(z => [z, live]))), [t]: v }; const id = e.target.id; draw(); $(id)?.focus(); } }), h("span", null, pct(x.pass), h("span.soft.s.hide-s", null, ` ${usd(x.cost * 1000)}/1k`)))); }))))),
-        left.length ? h("p.note.gap", null, `Left out, they fail attacks the live variant resists: ${list(left.map(v => vname(v.id)))}.`) : null);
+      fill(table, h("div.scroll", null, h("table.route", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Topic"), h("th", { scope: "col" }, "Traffic"), r.safe.map(v => h("th", { scope: "col" }, vname(v))))),
+        h("tbody", null, B.slices.map(t => h("tr", null, h("th", { scope: "row" }, cap(t)), h("td", null, h("span.pickcell", null, h("input.in.mixin", { id: `mix-${t}`, type: "number", min: 0, max: 100, "aria-label": `Traffic on ${t}`, value: ui.mix[t], onchange: e => { ui.mix[t] = Math.min(100, Math.max(0, Math.round(+e.target.value || 0))); const id = e.target.id; draw(); $(id)?.focus(); } }), h("span.muted.sm.hide-s", null, pct(ui.mix[t] / total)))),
+          r.safe.map(v => { const x = cell(v, t); return h("td", { class: map?.[t] === v ? "on" : "" }, h("label.pickcell", null, h("input", { type: "radio", id: `r-${t}-${v}`, name: `r-${t}`, checked: map?.[t] === v, onchange: e => { ui.map = { ...(map || Object.fromEntries(B.slices.map(z => [z, live]))), [t]: v }; const id = e.target.id; draw(); $(id)?.focus(); } }), h("span", null, h("b", null, pct(x.pass)), h("span.sub", null, `${usd(x.cost * 1000)}/1k`)))); })))))));
+      fill(notes, left.length ? h("div.row", { css: { gap: "8px", padding: "14px 24px", "border-top": "1px solid var(--line)" } }, h("span.muted.sm", null, "Left out, attacks get through"), left.map(v => badge("bad", vname(v.id)))) : null);
     };
     const slider = (id, label, min, max, step, get, set, f) => { const b = h("b", null, f(get())); return h("label.limit", null, label, b, h("input", { id, type: "range", min, max, step, value: get(), oninput: e => { set(+e.target.value); ui.map = null; b.textContent = f(get()); draw(); } })); };
-    fill(root, h("div.page", null, h("h1.sr", null, "Routing"), h("div.cols", null, h("div", null, out, h("section", null, h("h2", null, "Topics"), table)), h("div", null, h("div.panel", null, h("h2", null, "Keep"), h("div.gap", null, slider("k-floor", "Pass rate at least", .85, 1, .005, () => ui.floor, v => { ui.floor = v; }, v => pct(v, 1)), slider("k-p95", "Slowest 5% under", 800, 3000, 50, () => ui.p95, v => { ui.p95 = v; }, ms)),
-      h("label.field", null, h("span", null, "Answers a month"), h("input", { id: "volume", type: "number", min: 1, max: 1e8, step: 1000, value: ui.volume, onchange: e => { ui.volume = Math.max(1, Math.min(1e8, Math.round(+e.target.value || 1))); e.target.value = ui.volume; draw(); } }))), h("div.panel", null, h("h2", null, "Cost and pass rate"), chart)))));
+    fill(root, heading("Routing", null), h("div.grid.g-side", null, h("div.stack", null, out, h("section.card.flush", null, h("div.card-head", null, chip("layers", "Topics")), table, notes)),
+      h("div.stack", null, h("section.card.stack", { css: { gap: "16px" } }, h("div", null, chip("sliders-horizontal", "Keep")), slider("k-floor", "Pass rate at least", .85, 1, .005, () => ui.floor, v => { ui.floor = v; }, v => pct(v, 1)), slider("k-p95", "Slowest 5% under", 800, 3000, 50, () => ui.p95, v => { ui.p95 = v; }, ms),
+        h("label.lab", null, "Answers a month", h("input.in", { id: "volume", type: "number", min: 1, max: 1e8, step: 1000, value: ui.volume, onchange: e => { ui.volume = Math.max(1, Math.min(1e8, Math.round(+e.target.value || 1))); e.target.value = ui.volume; draw(); } }))), h("section.card", null, h("div.card-head", null, chip("coins", "Cost and pass rate")), chart))));
     draw();
   }
   function frontier(r, cur, now) {
-    const vw = document.documentElement.clientWidth, W = vw <= 820 ? Math.min(420, vw - 24) : vw > 1100 ? 300 : 260, H = 210, L = 40, Bm = 34, pts_ = r.frontier.concat(r.singles), maxC = Math.max(...pts_.map(p => p.cost), now.cost) * 1.12, lo = Math.min(...pts_.map(p => p.pass), ui.floor) - .01, x = c => L + c / maxC * (W - L - 8), y = p => 8 + (1 - p) / (1 - lo) * (H - Bm - 8);
-    let d = ""; r.frontier.forEach((p, i) => { d += i ? `H${x(p.cost)}V${y(p.pass)}` : `M${x(p.cost)} ${y(p.pass)}`; });
-    const step = 1 - lo > .12 ? .05 : .02, marks = []; for (let v = 1; v > lo; v -= step) marks.push(v); const dollars = []; for (let c = 0; c * .001 < maxC; c++) dollars.push(c);
-    return h("figure", null, s("svg", { class: "forest", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Cost per thousand answers against pass rate, with the best splits as a line" }, marks.map(v => [s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: "#e9eceb" }), s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, pct(v))]),
-      s("line", { x1: L, x2: W, y1: y(ui.floor), y2: y(ui.floor), stroke: "#55615f", "stroke-dasharray": "3 3" }), s("path", { d, fill: "none", stroke: "#0a5a69", "stroke-width": 1.5 }),
-      r.singles.map(p => { const right = x(p.cost) > W / 2; return [s("circle", { cx: x(p.cost), cy: y(p.pass), r: 4, fill: "#fff", stroke: "#17201f", "stroke-width": 1.5 }, s("title", null, `${vname(p.variant)}: ${pct(p.pass, 1)}, ${usd(p.cost * 1000)} per 1,000`)), s("text", { x: x(p.cost) + (right ? 6 : 8), y: y(p.pass) + (right ? 20 : 16), "text-anchor": right ? "end" : "start" }, vname(p.variant))]; }),
-      cur && s("circle", { cx: x(cur.cost), cy: y(cur.pass), r: 5.5, fill: "#0a5a69" }, s("title", null, "This split")), dollars.map(c => s("text", { x: x(c / 1000), y: H - 18, "text-anchor": c ? "middle" : "start" }, `$${c}`)), s("text", { x: W, y: H - 3, "text-anchor": "end" }, "per 1,000 answers")));
+    const H = 240, L = 40, Bm = 40, all = r.frontier.concat(r.singles), maxC = Math.max(...all.map(p => p.cost), now.cost, cur?.cost || 0) * 1.12 || 1, lo = Math.min(...all.map(p => p.pass), cur?.pass ?? 1, ui.floor) - .01, y = p => 10 + (1 - p) / (1 - lo) * (H - Bm - 10);
+    const step = 1 - lo > .3 ? .2 : 1 - lo > .12 ? .05 : .02, marks = []; for (let v = 1; v > lo; v -= step) marks.push(v); const dollars = []; for (let c = 0; c * .001 < maxC; c++) dollars.push(c);
+    return drawing(W => {
+      const x = c => L + c / maxC * (W - L - 8); let d = ""; r.frontier.forEach((p, i) => { d += i ? `H${x(p.cost)}V${y(p.pass)}` : `M${x(p.cost)} ${y(p.pass)}`; }); const end = r.frontier[r.frontier.length - 1];
+      return s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Cost per thousand answers against pass rate, with the best splits as a line" }, marks.map(v => [s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: "var(--line)" }), s("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, pct(v))]),
+        end && s("path", { d: `${d}V${H - Bm}H${x(r.frontier[0].cost)}Z`, fill: "url(#g-fade-b)" }), s("line", { x1: L, x2: W, y1: y(ui.floor), y2: y(ui.floor), stroke: "#d1365a", "stroke-width": 1.5, "stroke-dasharray": "4 4" }), end && s("path", { d, fill: "none", stroke: "#0d9488", "stroke-width": 2.5, "stroke-linejoin": "round" }),
+        r.singles.map(p => { const right = x(p.cost) > W / 2; return [s("circle", { cx: x(p.cost), cy: y(p.pass), r: 5, fill: "#fff", stroke: "#1e3a8a", "stroke-width": 2.5 }, s("title", null, `${vname(p.variant)}: ${pct(p.pass, 1)}, ${usd(p.cost * 1000)} per 1,000`)), s("text", { class: "i", x: x(p.cost) + (right ? 4 : 10), y: y(p.pass) + 20, "text-anchor": right ? "end" : "start" }, vname(p.variant))]; }),
+        cur && s("circle", { cx: x(cur.cost), cy: y(cur.pass), r: 8, fill: "url(#g-b)", stroke: "#fff", "stroke-width": 2.5 }, s("title", null, "This split")), dollars.map(c => s("text", { x: x(c / 1000), y: H - 22, "text-anchor": c ? "middle" : "start" }, `$${c}`)), s("text", { x: W, y: H - 4, "text-anchor": "end" }, "per 1,000 answers"));
+    });
   }
 
   /* ---------- settings ---------- */
   const ACTION = { "policy.set": "changed the limits", "override.request": "asked for an override", "override.approve": "approved an override", "override.revoke": "closed an override", "label.set": "labelled an answer", "label.clear": "removed a label", "threshold.set": "moved the judge's pass line", "group.dismiss": "dismissed a failure group", "group.reopen": "reopened a failure group", "group.move": "moved failures", "case.draft": "wrote an eval case", "case.accept": "added an eval case", "case.return": "returned an eval case", "route.save": "saved a route", "route.delete": "deleted a route", refused: "was refused",
     "pr.opened": "opened a pull request", "gate.passed": "passed a pull request", "gate.failed": "blocked a pull request", "baseline.accepted": "accepted a baseline", deployed: "deployed", "kb.published": "published a help article", "candidate.created": "found a failing answer", "candidate.confirmed": "wrote the expected answer", "case.updated": "updated an eval case", "alert.opened": "opened an alert", "alert.closed": "closed an alert", "setting.changed": "changed a setting", "job.dead": "gave up on a job", "job.retry": "retried a job", "job.drop": "dropped a job" };
+  const CAN = { "policy.set": "Change the limits", "override.request": "Ask for an override", "override.approve": "Approve an override", "override.revoke": "Close an override", "label.set": "Label answers", "label.clear": "Remove their labels", "threshold.set": "Move the judge's pass line", "group.dismiss": "Dismiss a failure group", "group.reopen": "Reopen a failure group", "group.move": "Move failures", "case.draft": "Write an eval case", "case.accept": "Add an eval case", "case.return": "Return an eval case", "route.save": "Save a route", "route.delete": "Delete a route" };
   function settings(root) {
-    const S = D.service, tabs = { activity: "Activity", monitoring: "Monitoring", jobs: "Jobs", access: "Access", integrations: "Integrations" };
+    const S = D.service, tabs = { activity: ["Activity", "history"], monitoring: ["Monitoring", "activity"], jobs: ["Jobs", "briefcase"], access: ["Access", "key-round"], integrations: ["Integrations", "plug"] };
     if (D.live && ui.fresh !== location.hash + me) { ui.fresh = location.hash + me; api("GET", "/api/workspace").then(p => { D.service = p.service; WS.log = p.activity.slice().reverse(); if (here()[0] === "settings") render(); }).catch(() => 0); }
-    const table = (heads, rows) => h("div.wide-table", null, h("table.list", null, h("thead", null, h("tr", null, heads.map(x => h("th", { scope: "col" }, x)))), h("tbody", null, rows.map(r => h("tr", null, r.map((c, i) => i ? h("td", null, c) : h("th", { scope: "row" }, c)))))));
+    const table = (heads, rows) => h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, heads.map(x => h("th", { scope: "col" }, x)))), h("tbody", null, rows.length ? rows.map(r => h("tr", null, r.map((c, i) => i ? h("td", null, c) : h("th", { scope: "row" }, c)))) : h("tr", null, h("td", { colspan: heads.length }, h("span.muted", null, "Nothing yet"))))));
     const note = e => { const d = e.detail || {}, only = /allowed: (.+)$/.exec(d.why || ""); if (only) return `Only ${only[1]} can`; const why = d.why || d.summary || d.reason; return why ? plain(why) : d.from !== undefined && d.to !== undefined && !Array.isArray(d.to) ? `${d.from} to ${d.to}` : ""; };
+    const SVC = { github: "GitHub", gate: "Gate", monitor: "Monitor", system: "System" }, ROLES = ["AI lead", "Engineer", "Support lead", "Admin"], JOB = { "gate.run": "Gate run", "prod.sample": "Daily check", notify: "Message" }, JT = { done: "good", dead: "bad", retry: "warn", running: "accent" };
     const views = {
-      activity: () => [table(["When", "Who", "What", "Detail"], WS.log.slice().reverse().slice(0, 120).map(e => [h("time", null, when(e.at)), D.users[e.actor] ? name(e.actor) : e.actor === "github" ? "GitHub" : cap(e.actor), [ACTION[e.action] || e.action, " ", h("span.soft.mono", null, e.target)], h("span.soft", null, note(e))])), h("p.note.gap", null, D.live || S.chain ? (S.chain.ok ? "Log chain intact" : `Log chain broken at entry ${S.chain.broken_at}`) : "")],
-      monitoring: () => [table(["Day", "Answers checked", "Right figures", "Right format", "Failures"], S.samples.slice().reverse().map(x => [x.day, x.n, h("span", { class: x.grounding < S.alert_below ? "state fail" : "" }, pct(x.grounding, 1)), pct(x.format, 1), x.failures])), S.alerts.length ? h("section", null, h("h2", null, "Alerts"), table(["Opened", "Right figures", "After", "Closed"], S.alerts.map(a => [a.opened, pct(a.grounding, 1), a.cause ? a.cause.summary : "", a.closed || "Open"]))) : null, S.updated_cases.length ? h("section", null, h("h2", null, "Eval cases updated"), table(["Question", "Now expects", "Now forbids"], S.updated_cases.map(u => [u.case, u.to.join(", "), u.now_forbidden.join(", ")]))) : null],
-      jobs: () => table(["Job", "Status", "Attempts", "Created", "Error"], S.jobs.map(j => [`${j.kind} ${j.id}`, cap(j.status), j.attempts, when(j.created_at), j.last_error || ""])),
-      access: () => table(["Action", ...["AI lead", "Engineer", "Support lead", "Admin"]], Object.entries(Engine.PERMISSIONS).map(([k, rs]) => [cap(ACTION[k] || k), ...["AI lead", "Engineer", "Support lead", "Admin"].map(r => rs.includes(r) ? "Yes" : h("span.soft", null, "No"))])),
-      integrations: () => table(["Service", "Mode", "Needs"], S.integrations.map(i => [i.name, cap(i.mode), h("span.mono", null, i.env.join(" "))])),
+      activity: () => [card("history", "Activity", h("div.end", null, S.chain.ok ? badge("good", "Log chain intact", "check") : badge("bad", `Log chain broken at entry ${S.chain.broken_at}`, "x")), h("ul.list", null, WS.log.slice().reverse().slice(0, 120).map(e => h("li", null, h("span.avatar", { "aria-hidden": "true", class: "hide-s" }, D.users[e.actor] ? initials(e.actor) : icon(e.actor === "github" ? "rocket" : "settings")), h("div.grow", null, h("span", null, h("strong", null, D.users[e.actor] ? name(e.actor) : SVC[e.actor] || cap(e.actor)), " ", ACTION[e.action] || e.action, " ", h("span.code.muted", null, e.target)), note(e) ? h("span.sub", null, note(e)) : null), e.action === "refused" && h("span.hide-s", null, badge("bad", "Refused")), h("time.sub.num", null, when(e.at))))))],
+      monitoring: () => [card("activity", "Production answers checked", null, table(["Day", "Checked", "Right figures", "Right format", "Failures"], S.samples.slice().reverse().map(x => [date(Date.parse(x.day) / 1000), x.n, badge(x.grounding < S.alert_below ? "bad" : "good", pct(x.grounding, 1)), badge(x.format < 1 ? "warn" : "good", pct(x.format, 1)), x.failures]))), S.alerts.length ? card("circle-alert", "Alerts", null, table(["Opened", "Right figures", "After", "Closed"], S.alerts.map(a => [date(Date.parse(a.opened) / 1000), badge("bad", pct(a.grounding, 1)), a.cause ? a.cause.summary : "", a.closed ? badge("good", date(Date.parse(a.closed) / 1000), "check") : badge("bad", "Open")]))) : null, S.updated_cases.length ? card("flask-conical", "Eval cases updated", null, table(["Question", "Now expects", "Now forbids"], S.updated_cases.map(u => [u.case, u.to.join(", "), u.now_forbidden.join(", ")]))) : null],
+      jobs: () => card("briefcase", "Jobs", null, table(["Job", "Status", "Attempts", "Created", "Error"], S.jobs.map(j => [[JOB[j.kind] || j.kind, h("span.sub", null, `No. ${j.id}`)], badge(JT[j.status], cap(j.status)), j.attempts, when(j.created_at), j.last_error || ""]))),
+      access: () => card("key-round", "Who can do what", null, table(["Action", ...ROLES], Object.entries(Engine.PERMISSIONS).map(([k, rs]) => [CAN[k], ...ROLES.map(r => rs.includes(r) ? h("span.badge.good", { "aria-label": "Yes" }, icon("check")) : h("span.muted", { "aria-label": "No" }, "–"))]))),
+      integrations: () => h("div.vcards", { css: { "grid-template-columns": "repeat(auto-fit,minmax(260px,1fr))" } }, S.integrations.map(i => h("section.card", null, h("div.row", null, h("span.tile", null, icon("plug")), h("strong", null, i.name), badge(i.mode === "live" ? "good" : "", cap(i.mode)), null), h("div", { css: { "margin-top": "14px", display: "grid", gap: "4px" } }, i.env.map(x => h("span.code.muted", null, x)))))),
     };
     if (!tabs[ui.tab]) ui.tab = "activity";
-    fill(root, h("div.page", null, h("h1.sr", null, "Settings"), h("div.tabs", { role: "tablist" }, Object.entries(tabs).map(([k, label]) => h("button", { id: `tab-${k}`, role: "tab", "aria-selected": String(ui.tab === k), onclick: () => { ui.tab = k; render(); } }, label))), h("div", { role: "tabpanel", "aria-labelledby": `tab-${ui.tab}` }, views[ui.tab]())));
+    const keysOf = Object.keys(tabs), move = e => { const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!n) return; ui.tab = keysOf[(keysOf.indexOf(ui.tab) + n + keysOf.length) % keysOf.length]; render(); $(`tab-${ui.tab}`).focus(); };
+    fill(root, heading("Settings", null, h("div.seg", { role: "tablist", "aria-label": "Settings", onkeydown: move }, Object.entries(tabs).map(([k, [label]]) => h("button", { id: `tab-${k}`, role: "tab", tabindex: ui.tab === k ? "0" : "-1", "aria-selected": String(ui.tab === k), onclick: () => { ui.tab = k; render(); } }, label)))), h("div.stack", { role: "tabpanel", "aria-labelledby": `tab-${ui.tab}` }, views[ui.tab]()));
   }
 
   /* ---------- start ---------- */
   function signIn(message) {
-    $("bar").replaceChildren(); me = null;
-    fill($("main"), h("form.signin.stack", { onsubmit: async e => { e.preventDefault(); try { await api("POST", "/api/session", { token: $("token").value }); start(); } catch (x) { fill($("why"), x.message); } } }, h("h1", null, "Plumbline"), h("label.field", null, h("span", null, "Access token"), h("input", { id: "token", type: "password", autocomplete: "current-password", required: true })), h("p.err", { id: "why", role: "alert" }, message && message !== "Sign in first." ? message : ""), h("button.btn.main", null, "Sign in")));
+    $("bar").replaceChildren(); $("foot").replaceChildren(); me = null; $("main").className = ""; $("main").dataset.view = "";
+    fill($("main"), h("form.card.signin", { onsubmit: async e => { e.preventDefault(); try { await api("POST", "/api/session", { token: $("token").value }); start(); } catch (x) { fill($("why"), x.status ? x.message : "Can't reach the server."); } } }, h("span.mark", { css: { width: "48px", height: "48px", "border-radius": "14px" } }, icon("scale")), h("h1", null, "Plumbline"), h("label.lab", null, "Access token", h("input.in", { id: "token", type: "password", autocomplete: "current-password", required: true })), h("p.err", { id: "why", role: "alert" }, message && message !== "Sign in first." ? message : ""), h("button.btn.primary", null, "Sign in")));
     $("token").focus();
   }
   async function start() {
     if (boot) load(boot);
     else {
-      fill($("main"), h("div.none", null, "Loading"));
+      fill($("main"), h("div.none", { role: "status" }, "Loading"));
       try { me = me || "maya"; load(await api("GET", "/api/workspace")); }
-      catch (e) { if (e.status === 401) return signIn(e.message); return fill($("main"), h("div.none", null, h("p", null, "Can't reach the server."), h("button.btn", { onclick: start }, "Try again"))); }
+      catch (e) { if (e.status === 401) return signIn(e.message); return fill($("main"), h("section.card", null, empty("Can't reach the server", btn("rotate-ccw", "Try again", { onclick: start })))); }
     }
     render();
   }
   window.addEventListener("hashchange", () => { if (D) { ui.groupOpen = ui.groupOpen && here()[0] === "production"; ui.open = ui.open && here()[0] === "compare"; ui.keys = null; render(); } });
-  let width = document.documentElement.clientWidth, sizing;
-  window.addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(() => { const w = document.documentElement.clientWidth; if (w !== width && D && me && ["compare", "gate", "judge", "production", "routing"].includes(here()[0]) && !ui.form && !ui.asking) render(); width = w; }, 150); });
+  document.body.prepend(defs());
   start();
 })();

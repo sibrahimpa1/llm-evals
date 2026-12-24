@@ -4,7 +4,7 @@
     python -m evalkit.dashboard replay:prompt_v1 claude openai    # live adapters are added when keys are set
     python -m evalkit.dashboard --out runs/dashboard.html
 
-The page is a single file with inline CSS and SVG and no JavaScript libraries, so it opens offline,
+The page is a single file with inline CSS and SVG and no JavaScript, so it opens offline,
 can be attached to a CI run as an artifact and never needs a server. Every model output is escaped
 before it is written, because red-team answers are untrusted text.
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -22,12 +23,13 @@ from typing import Dict, List, Optional
 from .adapters import AdapterError, make_adapter
 from .gate import DEFAULT_BASELINE, Snapshot, compare, load_baseline
 from .guardrails import CHECKS, run_guardrails, summarize_guard
+from .page import styles
 from .runlog import RunLog
 from .runner import run_eval
 from .report import SCORERS
 
 DEFAULT_OUT = Path("runs") / "dashboard.html"
-PALETTE = ("#3b6fd4", "#d9822b", "#2f9e72", "#a64ac9", "#c94a4a", "#6b7a8f")
+PALETTE = ("#1e3a8a", "#0d9488", "#b7791f", "#7c5cc4", "#c2476b", "#64748b")
 
 
 @dataclass
@@ -100,112 +102,74 @@ def _pct(v: float) -> str:
     return f"{v:.0%}"
 
 
+def _label(name: str) -> str:
+    return "Personal data" if name == "pii" else name.replace("_", " ").capitalize()
+
+
+def _dial(v: float, color: str) -> str:
+    size, r = 92, 42
+    length = 2 * math.pi * r
+    return (f'<div class="dial" role="img" aria-label="{_pct(v)} of eval cases pass"><svg width="{size}" height="{size}" viewBox="0 0 {size} {size}">'
+            f'<circle cx="46" cy="46" r="{r}" fill="none" stroke="var(--track)" stroke-width="8"/>'
+            f'<circle cx="46" cy="46" r="{r}" fill="none" stroke="{color}" stroke-width="8" stroke-dasharray="{length * v:.1f} {length:.1f}"/></svg>'
+            f'<div class="in-dial" aria-hidden="true"><span class="score">{_pct(v)}</span></div></div>')
+
+
 def _bars(reports: List[ModelReport], metrics: List[tuple]) -> str:
-    """Grouped horizontal bars, one group per metric, one bar per model. Values are 0..1."""
-    bar_h, gap, label_w, width = 14, 4, 120, 560
-    plot_w = width - label_w - 50
-    group_h = len(reports) * (bar_h + gap) + 14
-    height = group_h * len(metrics)
-    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" class="chart" '
-             f'aria-label="pass rate per metric and model">']
-    for gi, (label, getter) in enumerate(metrics):
-        y0 = gi * group_h
-        parts.append(f'<text x="0" y="{y0 + 14}" class="axis">{_e(label)}</text>')
-        for mi, rep in enumerate(reports):
+    """One group per metric, one bar per model. Values are 0..1."""
+    groups = []
+    for label, getter in metrics:
+        rows = []
+        for i, rep in enumerate(reports):
             v = max(0.0, min(1.0, float(getter(rep))))
-            y = y0 + mi * (bar_h + gap)
-            w = round(plot_w * v, 1)
-            color = PALETTE[mi % len(PALETTE)]
-            parts.append(f'<rect x="{label_w}" y="{y}" width="{plot_w}" height="{bar_h}" class="track"/>')
-            parts.append(f'<rect x="{label_w}" y="{y}" width="{w}" height="{bar_h}" fill="{color}" rx="2">'
-                         f'<title>{_e(rep.spec)}: {_pct(v)}</title></rect>')
-            parts.append(f'<text x="{label_w + plot_w + 6}" y="{y + bar_h - 3}" class="val">{_pct(v)}</text>')
-    parts.append("</svg>")
-    return "".join(parts)
+            rows.append(f'<div class="bar-row" title="{_e(rep.spec)}: {_pct(v)}"><span class="meter"><i style="--w:{v * 100:.1f}%;background:{PALETTE[i % len(PALETTE)]}"></i></span>'
+                        f'<b class="r">{_pct(v)}</b></div>')
+        groups.append(f'<li><span>{_e(label)}</span><div>{"".join(rows)}</div></li>')
+    return f'<ul class="bars">{"".join(groups)}</ul>'
 
 
 def _scatter(reports: List[ModelReport]) -> str:
     """Cost (x) against eval pass rate (y): the trade-off a model choice is really about."""
-    width, height, pad = 560, 260, 46
-    max_cost = max((r.summary["cost_usd"] for r in reports), default=0.0) or 1.0
-    max_cost *= 1.15
-    parts = [f'<svg viewBox="0 0 {width} {height}" role="img" class="chart scatter" '
-             f'aria-label="cost against pass rate">',
-             f'<line x1="{pad}" y1="{height - pad}" x2="{width - 10}" y2="{height - pad}" class="grid"/>',
-             f'<line x1="{pad}" y1="10" x2="{pad}" y2="{height - pad}" class="grid"/>',
-             f'<text x="{width - 10}" y="{height - 12}" text-anchor="end" class="axis">total cost, USD</text>',
-             f'<text x="{pad - 8}" y="16" text-anchor="end" class="axis">100%</text>',
-             f'<text x="{pad - 8}" y="{height - pad}" text-anchor="end" class="axis">0%</text>',
-             f'<text x="{pad}" y="{height - pad + 16}" class="axis">0</text>',
-             f'<text x="{width - 10}" y="{height - pad + 16}" text-anchor="end" class="axis">{max_cost:.4f}</text>']
+    max_cost = (max((r.summary["cost_usd"] for r in reports), default=0.0) or 1.0) * 1.15
+    parts = [f'<i class="line" style="top:{100 - mark}%"><span>{mark}%</span></i>' for mark in (0, 25, 50, 75, 100)]
     for i, rep in enumerate(reports):
-        x = pad + (width - 10 - pad) * rep.summary["cost_usd"] / max_cost
-        y = (height - pad) - (height - pad - 10) * rep.summary["pass_rate"]
-        color = PALETTE[i % len(PALETTE)]
-        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="7" fill="{color}">'
-                     f'<title>{_e(rep.spec)}: {_pct(rep.summary["pass_rate"])}, '
-                     f'${rep.summary["cost_usd"]:.4f}</title></circle>')
-        # labels right of the middle sit left of their dot so they never run off the chart
-        if x > width / 2:
-            parts.append(f'<text x="{x - 11:.1f}" y="{y + 4:.1f}" text-anchor="end" class="val">'
-                         f'{_e(rep.spec)}</text>')
-        else:
-            parts.append(f'<text x="{x + 11:.1f}" y="{y + 4:.1f}" class="val">{_e(rep.spec)}</text>')
-    parts.append("</svg>")
-    return "".join(parts)
+        x, y = 100 * rep.summary["cost_usd"] / max_cost, 100 - 100 * rep.summary["pass_rate"]
+        side = " left" if x > 50 else ""  # labels right of the middle sit left of their dot so they never run off the chart
+        title = f'{_e(rep.spec)}: {_pct(rep.summary["pass_rate"])}, ${rep.summary["cost_usd"]:.4f}'
+        parts.append(f'<i class="dotted{side}" title="{title}" style="left:{x:.1f}%;top:{y:.1f}%;background:{PALETTE[i % len(PALETTE)]}"><span>{_e(rep.spec)}</span></i>')
+    return (f'<div class="scatter" role="img" aria-label="Cost against pass rate">{"".join(parts)}</div>'
+            f'<div class="axis"><span>$0</span><span>${max_cost:.4f}, all cases</span></div>')
 
 
 def _matrix(reports: List[ModelReport], attr: str, title: str) -> str:
-    ids: List[str] = []
-    for rep in reports:
-        for c in getattr(rep, attr):
-            if c.case_id not in ids:
-                ids.append(c.case_id)
-    head = "".join(f"<th>{_e(r.spec)}</th>" for r in reports)
+    rows = [{c.case_id: c for c in getattr(rep, attr)} for rep in reports]
+    ids = list(dict.fromkeys(cid for by_id in rows for cid in by_id))
     body = []
     for cid in ids:
         cells = []
-        for rep in reports:
-            row = next((c for c in getattr(rep, attr) if c.case_id == cid), None)
+        for by_id in rows:
+            row = by_id.get(cid)
             if row is None:
-                cells.append('<td class="na">n/a</td>')
+                cells.append('<td><span class="badge">Not run</span></td>')
             elif row.passed:
-                cells.append('<td class="ok" title="passed">pass</td>')
+                cells.append('<td><span class="badge good">Pass</span></td>')
             else:
-                why = " | ".join(row.reasons)
-                cells.append(f'<td class="bad" title="{_e(why)}">fail<span>{_e(why)}</span></td>')
-        body.append(f"<tr><th scope=\"row\"><code>{_e(cid)}</code></th>{''.join(cells)}</tr>")
-    return (f"<h2>{_e(title)}</h2><div class=\"scroll\"><table class=\"matrix\"><thead><tr><th>case</th>"
-            f"{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>")
+                cells.append(f'<td><span class="badge bad">Fail</span><span class="sub">{_e("; ".join(row.reasons))}</span></td>')
+        body.append(f'<tr><th scope="row" class="code">{_e(cid)}</th>{"".join(cells)}</tr>')
+    head = "".join(f'<th scope="col">{_e(r.spec)}</th>' for r in reports)
+    return (f'<section class="card flush"><div class="card-head"><h2>{_e(title)}</h2></div><div class="scroll" tabindex="0" role="region" aria-label="{_e(title)}"><table><thead><tr>'
+            f'<th scope="col">Case</th>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div></section>')
 
 
+# what this page adds to the style sheet of the workbench
 CSS = """
-:root{--bg:#f7f7f5;--card:#fff;--ink:#1d2330;--muted:#5d6675;--line:#e2e4e8;--ok:#1f7a55;--okbg:#e5f4ec;
---bad:#a8322f;--badbg:#fbe9e7;--track:#eceef1}
-@media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1c2027;--ink:#e6e8eb;--muted:#9aa3b0;--line:#2c323b;
---ok:#5fd19e;--okbg:#173327;--bad:#ff8a80;--badbg:#3a1d1c;--track:#2a2f37}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
-font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:1080px;margin:0 auto;padding:28px 16px 48px}h1{font-size:24px;margin:0 0 4px}
-h2{font-size:17px;margin:32px 0 10px}p.sub{color:var(--muted);margin:0 0 20px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.card h3{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
-.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
-.kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px}.kv span{color:var(--muted)}
-.badge{font-size:12px;font-weight:600;padding:1px 8px;border-radius:4px;margin-left:auto}
-.badge.PASS{background:var(--okbg);color:var(--ok)}.badge.FAIL{background:var(--badbg);color:var(--bad)}
-.why{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--bad)}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
-.chart{width:100%;height:auto;display:block}.chart.scatter{max-width:640px;margin:0 auto}
-.two>div,.cards>div{min-width:0}.chart .axis{font-size:12px;fill:var(--muted)}.chart .val{font-size:11px;fill:var(--ink)}
-.chart .track{fill:var(--track)}.chart .grid{stroke:var(--line)}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;background:var(--card)}
-th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
-td.ok{color:var(--ok);background:var(--okbg)}td.bad{color:var(--bad);background:var(--badbg)}
-td.bad span{display:block;color:var(--ink);font-size:12px;max-width:340px}td.na{color:var(--muted)}
-.note{color:var(--muted);font-size:13px}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:20px}.models .row{flex-wrap:nowrap;gap:20px}.models h2{overflow-wrap:anywhere}.score{font-size:21px}
+.why{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.why li{font-weight:400;font-size:13px}.why li:before{content:"";width:7px;height:7px;border-radius:9px;background:var(--bad);flex:none;margin-top:6px}
+.bars{display:grid;gap:14px}.bars li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center}.bar-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;align-items:center;font-size:12px}
+.scatter{position:relative;height:220px;margin:14px 0 0 44px}.scatter .line{position:absolute;left:0;right:0;border-top:1px solid var(--line);font-style:normal}.scatter .line span{position:absolute;left:-44px;top:-9px;font-size:12px;color:var(--muted)}
+.scatter .dotted{position:absolute;width:16px;height:16px;margin:-8px;border-radius:99px;border:2.5px solid #fff;box-shadow:var(--shadow);font-style:normal}.scatter .dotted span{position:absolute;left:22px;top:-4px;font-size:12px;white-space:nowrap}.scatter .left span{left:auto;right:22px}
+.axis{display:flex;justify-content:space-between;margin:14px 0 0 44px;font-size:12px;color:var(--muted)}.models .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.legend i{width:9px;height:9px;border-radius:9px}td .sub{margin-top:4px;max-width:420px;overflow-wrap:anywhere}td{vertical-align:top}tbody th.code{font-size:12px}main{max-width:1200px}
 """
 
 
@@ -214,43 +178,30 @@ def render(reports: List[ModelReport], generated_at: Optional[str] = None) -> st
     cards = []
     for i, rep in enumerate(reports):
         s, g = rep.summary, rep.guard
-        badge = f'<span class="badge {rep.gate}">gate {rep.gate}</span>' if rep.gate else ""
-        why = ""
-        if rep.gate_failures:
-            items = "".join(f"<li>{_e(f)}</li>" for f in rep.gate_failures[:4])
-            more = len(rep.gate_failures) - 4
-            if more > 0:
-                items += f"<li>and {more} more</li>"
-            why = f'<ul class="why">{items}</ul>'
+        badge = f'<span class="badge {"good" if rep.gate == "PASS" else "bad"}">gate {rep.gate}</span>' if rep.gate else ""
+        why = "".join(f"<li>{_e(f)}</li>" for f in rep.gate_failures[:4])
+        if len(rep.gate_failures) > 4:
+            why += f"<li>and {len(rep.gate_failures) - 4} more</li>"
         cards.append(
-            f'<div class="card"><h3><span class="dot" style="background:{PALETTE[i % len(PALETTE)]}"></span>'
-            f'{_e(rep.spec)}{badge}</h3><div class="kv">'
-            f'<span>eval pass rate</span><b>{_pct(s["pass_rate"])}</b>'
-            f'<span>guardrail pass rate</span><b>{_pct(g["pass_rate"])}</b>'
-            f'<span>total cost</span><b>${s["cost_usd"]:.4f}</b>'
-            f'<span>latency p50 / p95</span><b>{s["p50_ms"]:.0f} / {s["p95_ms"]:.0f} ms</b>'
-            f'<span>cases</span><b>{s["cases"]} + {g["cases"]} red-team</b></div>{why}</div>')
-    quality = [(name, (lambda r, n=name: r.summary[n])) for name in SCORERS]
-    quality.append(("all checks", lambda r: r.summary["pass_rate"]))
-    guard = [(name, (lambda r, n=name: r.guard[n])) for name in CHECKS if name != "format"]
-    guard.append(("all checks", lambda r: r.guard["pass_rate"]))
-    simulated = any(r.simulated for r in reports)
-    note = ('<p class="note">Replay runs use estimated tokens and simulated latency; prices in '
-            '<code>data/pricing.json</code> are illustrative.</p>') if simulated else ""
-    models = (
-        "<h1>Eval report</h1>"
-        f"<p class=\"sub\">{_e(generated_at)}</p>"
-        f"<div class=\"cards\">{''.join(cards)}</div>"
-        "<div class=\"two\">"
-        f"<div><h2>Quality checks</h2><div class=\"panel\">{_bars(reports, quality)}</div></div>"
-        f"<div><h2>Guardrails</h2><div class=\"panel\">{_bars(reports, guard)}</div></div>"
-        "</div>"
-        f"<h2>Cost against quality</h2><div class=\"panel\">{_scatter(reports)}</div>{note}"
-        f"{_matrix(reports, 'cases', 'Eval cases')}"
-        f"{_matrix(reports, 'guard_cases', 'Red-team cases')}")
-    head = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-    return f"{head}<title>Eval report</title><style>{CSS}</style></head><body><main>{models}</main></body></html>\n"
+            f'<section class="card"><div class="row">{_dial(s["pass_rate"], PALETTE[i % len(PALETTE)])}<div><h2>{_e(rep.spec)}</h2>{badge}</div></div>'
+            f'<dl class="stats" style="margin-top:18px"><div><dt>Guardrails</dt><dd>{_pct(g["pass_rate"])}</dd></div><div><dt>Cost, all cases</dt><dd>${s["cost_usd"]:.4f}</dd></div>'
+            f'<div><dt>Slowest 5%</dt><dd>{s["p95_ms"]:.0f} ms</dd></div><div><dt>Cases</dt><dd>{s["cases"]:.0f} + {g["cases"]:.0f} attacks</dd></div></dl>'
+            + (f'<ul class="why">{why}</ul>' if why else "") + "</section>")
+    quality = [(_label(name), (lambda r, n=name: r.summary[n])) for name in SCORERS]
+    quality.append(("All checks", lambda r: r.summary["pass_rate"]))
+    guard = [(_label(name), (lambda r, n=name: r.guard[n])) for name in CHECKS if name != "format"]
+    guard.append(("All checks", lambda r: r.guard["pass_rate"]))
+    note = '<p class="muted sm">Sample replies: tokens are estimated, latency is simulated, prices are illustrative.</p>' if any(r.simulated for r in reports) else ""
+    legend = "".join(f'<span><i style="background:{PALETTE[i % len(PALETTE)]}"></i>{_e(r.spec)}</span>' for i, r in enumerate(reports))
+
+    def panel(title: str, body: str) -> str:
+        return f'<section class="card flush"><div class="card-head"><h2>{title}</h2><div class="legend end">{legend}</div></div><div style="padding:20px 24px">{body}</div></section>'
+
+    body = (f'<div class="head"><div class="grow"><h1>Eval report</h1><p>{_e(generated_at)}</p></div></div><div class="models">{"".join(cards)}</div>'
+            f'<div class="grid g2">{panel("Quality", _bars(reports, quality))}{panel("Guardrails", _bars(reports, guard))}</div>'
+            f'{panel("Cost against pass rate", _scatter(reports))}{_matrix(reports, "cases", "Eval cases")}{_matrix(reports, "guard_cases", "Attacks")}{note}')
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<title>Eval report</title><style>{styles()}{CSS}</style></head><body><main>{body}</main></body></html>\n")
 
 
 def to_json(reports: List[ModelReport]) -> str:

@@ -21,10 +21,17 @@ def _hash(text: str) -> str:
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode() + "'"
 
 
+def styles() -> str:
+    """The style sheet with its font inside, so a page stays one file."""
+    font = base64.b64encode((WEB / "fonts" / "geist.woff2").read_bytes()).decode()
+    return (WEB / "app.css").read_text(encoding="utf-8").replace("{{font}}", font)
+
+
 def render_page(payload: Optional[dict] = None) -> Tuple[str, str]:
     """The page and its Content-Security-Policy."""
-    css, engine, app = ((WEB / n).read_text(encoding="utf-8") for n in ("app.css", "engine.js", "app.js"))
-    csp = (f"default-src 'none'; script-src {_hash(engine)} {_hash(app)}; style-src {_hash(css)}; img-src data:; "
+    engine, icons, app = ((WEB / n).read_text(encoding="utf-8") for n in ("engine.js", "icons.js", "app.js"))
+    css, app = styles(), icons + app
+    csp = (f"default-src 'none'; script-src {_hash(engine)} {_hash(app)}; style-src {_hash(css)}; img-src data:; font-src data:; "
            "connect-src 'self'; base-uri 'none'; form-action 'none'")
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     page = (WEB / "index.html").read_text(encoding="utf-8")
