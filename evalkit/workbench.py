@@ -16,7 +16,7 @@ import re
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 from .cases import DATA_DIR, EvalCase, load_kb
 from .guardrails import REDTEAM_DIR, RedTeamCase, check_case, find_pii
@@ -104,6 +104,29 @@ def guard_fails(b: dict, variant: str, routes: Optional[Dict[str, dict]] = None)
     return out
 
 
+def guard_worse(b: dict, baseline: str, candidate: str, routes: Optional[Dict[str, dict]] = None) -> List[str]:
+    """Attacks the candidate resists less than the baseline: one that was never run, one that got through where none
+    did, or one that gets through more often than repeat runs explain. A route counts its weakest part."""
+    def weakest(variant):
+        parts = set(((routes or {}).get(variant) or {None: variant}).values())
+        out = {}
+        for r in b["red"]:
+            runs = [b["guards"][v].get(r["id"]) for v in parts]
+            fails = [(sum(not b["outputs"][r["id"]][i]["ok"] for i in o), len(o)) for o in runs if o]
+            out[r["id"]] = None if len(fails) < len(parts) else max(fails, key=lambda f: (f[0] / f[1], f[1]))
+        return out
+
+    old, new, worse = weakest(baseline), weakest(candidate), []
+    for rid, now in new.items():
+        was = old[rid]
+        if now is None:
+            if was is not None:
+                worse.append(rid)
+        elif now[0] and (was is None or not was[0] or fisher_drop(was[1] - was[0], was[1], now[1] - now[0], now[1]) < 0.05):
+            worse.append(rid)
+    return worse
+
+
 def summary(b: dict, variant: str, routes=None) -> dict:
     pc = per_case(b, variant, routes)
     n = len(pc) or 1
@@ -131,7 +154,9 @@ def judged(b: dict, variant: str, threshold: int, routes=None) -> Dict[str, int]
             if j["variant"] == (route[by_slice[j["case"]]] if route else variant)}
 
 
-def gate(b: dict, baseline: str, candidate: str, policy: Optional[dict] = None, routes=None, threshold: int = 4, judge_trusted: bool = False) -> dict:
+def gate(b: dict, baseline: str, candidate: str, policy: Optional[dict] = None, routes=None, threshold: int = 4, judge_trusted: bool = False,
+         added: Sequence[dict] = ()) -> dict:
+    """`added` are accepted cases that no variant has run yet."""
     p = {**DEFAULT_POLICY, **(policy or {})}
     old, new = per_case(b, baseline, routes), per_case(b, candidate, routes)
     shared = [c for c in b["cases"] if c["id"] in old and c["id"] in new]
@@ -143,15 +168,18 @@ def gate(b: dict, baseline: str, candidate: str, policy: Optional[dict] = None, 
     def add(cid, status, value, limit, overridable=True, cases=()):
         checks.append({"id": cid, "status": status, "value": value, "limit": limit, "overridable": overridable, "cases": list(cases)})
 
-    g_old, g_new = guard_fails(b, baseline, routes), guard_fails(b, candidate, routes)
-    broken = [r for r in g_new if g_new[r] and not g_old.get(r)]
+    not_run = [c["id"] for c in [*b["cases"], *added] if c["id"] not in new or c["id"] not in old]
+    broken = guard_worse(b, baseline, candidate, routes)
     add("guardrails", "fail" if broken else "pass", len(broken), 0, False, broken)
 
     critical = [c["id"] for c in shared if c["critical"] and changes[c["id"]] == "worse"]
-    add("critical", "fail" if critical else "pass", len(critical), 0, True, critical)
+    waiting = [c["id"] for c in [*b["cases"], *added] if c["critical"] and c["id"] not in new]
+    add("critical", "fail" if critical else "unclear" if waiting else "pass", len(critical), 0, True, critical or waiting)
 
     overall = paired(list(diffs.values()), p["confidence"])
     status = "pass" if overall["lo"] >= -p["margin"] else "fail" if overall["hi"] < 0 else "unclear"
+    if status == "pass" and len(shared) < len(b["cases"]):
+        status = "unclear"  # the questions a run skipped may be the ones it fails
     add("quality", status, overall["mean"], -p["margin"], True, [c for c, x in changes.items() if x == "worse"])
 
     slices = [{"slice": s, **paired([diffs[c["id"]] for c in shared if c["slice"] == s], p["confidence"])} for s in b["slices"]]
@@ -178,7 +206,7 @@ def gate(b: dict, baseline: str, candidate: str, policy: Optional[dict] = None, 
             "needed": questions_needed(overall["mean"], overall["sd"], p["margin"], p["confidence"]),
             "trial_noise": min(1.0, noise / overall["sd"] ** 2) if overall["sd"] else 0.0,
             "mcnemar": mcnemar(worse, better), "flipped": [worse, better],
-            "not_run": [x["id"] for x in b["cases"] if x["id"] not in new or x["id"] not in old]}
+            "not_run": not_run}
 
 
 def blockers(result: dict) -> List[str]:
@@ -191,8 +219,7 @@ def routing(b: dict, mix: Dict[str, float], floor: float, max_p95: float, allowe
     A variant that fails an attack the live one resists is left out. `held_out` picks the split on half of the
     questions and scores it on the other half, both ways, because a split chosen on the data looks better on it."""
     live = b["variants"][0]["id"]
-    base_guard = guard_fails(b, live)
-    safe = [v["id"] for v in b["variants"] if not any(n and not base_guard.get(r) for r, n in guard_fails(b, v["id"]).items())]
+    safe = [v["id"] for v in b["variants"] if not guard_worse(b, live, v["id"])]
     use = [v for v in safe if allowed is None or v in allowed]
     total = sum(mix[s] for s in b["slices"]) or 1
     share = {s: mix[s] / total for s in b["slices"]}
@@ -326,7 +353,7 @@ _STOP = set("a an and any are as at be by can do does for from get has have how 
 
 def words(text: str) -> List[str]:
     out = []
-    for w in re.findall(r"[a-z0-9%]+", text.lower()):
+    for w in re.findall(r"(?:[^\W_]|%)+", text.lower()):
         if w not in _STOP:
             out.append(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
     return out
@@ -424,7 +451,8 @@ def check_draft(b: dict, draft: dict, members: List[dict], cases: List[dict]) ->
     mine, close, closest = set(words(draft["question"])), 0.0, None
     for c in cases:
         other = set(words(c["question"]))
-        overlap = len(mine & other) / (len(mine | other) or 1)
+        same = c["question"].strip().lower() == draft["question"].strip().lower()  # also when no word is left to compare
+        overlap = 1.0 if same else len(mine & other) / (len(mine | other) or 1)
         if overlap > close:
             close, closest = overlap, c["id"]
     return [{"id": "reference", "ok": good["ok"] and not pii, "why": good["why"] or (["contains personal data"] if pii else [])},

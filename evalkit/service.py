@@ -174,6 +174,11 @@ class Service:
         if time.gmtime(now).tm_hour >= int(self.s.setting("sample_hour")):
             yesterday = day(now - 86400)
             if self._sampled != yesterday:
+                # also the days missed while nothing ran, up to a week back
+                last = max((s["day"] for s in self.s.list("samples")), default=None)
+                for back in range(7, 1, -1):
+                    if last and day(now - back * 86400) > last:
+                        self.sample_day(day(now - back * 86400))
                 self.sample_day(yesterday)
                 self._sampled = yesterday
 
@@ -243,7 +248,7 @@ class Service:
         gh.call("comment", pr=p["pr"], key=f"gate-{p['sha']}", body="\n".join(["Gate: " + ("passed" if res.passed else "failed")] + res.failures))
         run = {"pr": p["pr"], "sha": p["sha"], "prompt": p["prompt"], "title": p["title"], "at": fmt(self.s.clock()), "passed": res.passed,
                "failures": res.failures, "improvements": res.improvements, "rows": [list(r) for r in res.rows], "metrics": snap.metrics,
-               "eval_regressions": eval_regressions, "guard_regressions": guard_regressions, "reasons": reasons, "cases": len(self.cases),
+               "eval_regressions": eval_regressions, "guard_regressions": guard_regressions, "reasons": reasons, "cases": len(self.cases), "expects": self._expects(),
                "eval_cases": snap.eval_cases, "guard_cases": snap.guard_cases, "accepted": False}
         self.s.put("gates", f"{p['pr']}:{p['sha']}", run, status=state)
         self.audit.record("gate", "gate." + ("passed" if res.passed else "failed"), f"#{p['pr']}",
@@ -251,6 +256,9 @@ class Service:
         if not res.passed:
             self.notify(f"Gate failed on #{p['pr']} {p['title']}: {res.failures[0]}", key=f"notify:gate:{p['pr']}:{p['sha']}")
         return {"passed": res.passed}
+
+    def _expects(self):
+        return {c.id: hashlib.sha256(repr(asdict(c)).encode()).hexdigest()[:12] for c in self.cases.values()}
 
     def rerun(self, user, number, sha):
         self._require(user, "gate.rerun")
@@ -273,7 +281,8 @@ class Service:
         broken = sorted(set(g["guard_regressions"]) | {k for k, ok in self.baseline["guard_cases"].items() if ok and not g["guard_cases"].get(k, False)})
         if broken:
             self._refuse(user, "baseline.accept", f"#{number} breaks guardrail cases ({', '.join(broken)}); a guardrail regression is fixed, never accepted")
-        missing = sorted(set(self.cases) - set(g["eval_cases"]))
+        ran = g.get("expects") or self._expects()
+        missing = sorted(k for k, v in self._expects().items() if k not in g["eval_cases"] or ran.get(k) != v)
         if missing:
             raise ValueError(f"this run is older than the eval set ({', '.join(missing)}); run the gate again")
         g = {k: v for k, v in g.items() if not k.startswith("_")}
@@ -346,7 +355,7 @@ class Service:
             ok = fmt_s.passed and ground.passed and not pii
             rows.append({"ok": ok, "format": fmt_s.passed, "grounding": ground.passed})
             if not ok:
-                fails.append({"conversation": c["id"], "case": case.id, "question": case.question, "at": fmt(c["ts"]), "prompt": prompt,
+                fails.append({"conversation": c["id"], "case": case.id, "question": case.question, "at": fmt(c["ts"]), "ts": c["ts"], "prompt": prompt,
                               "answer": (data or {}).get("answer", raw), "reason": (ground.reasons or fmt_s.reasons or ["PII in the answer"])[0],
                               "docs": case.context_docs})
         n = len(rows)
@@ -382,7 +391,7 @@ class Service:
         open_ = [a for a in self.s.list("alerts", status="open")]
         if stat["grounding"] < thr and stat["failures"] >= min_f:
             docs = sorted({d for f in fails for d in f["docs"]})
-            edits = [h for h in self.kb_history[1:] if h["doc"] in docs]
+            edits = [h for h in self.kb_history[1:] if h["doc"] in docs and h["at"] <= max(f["ts"] for f in fails)]
             cause = edits[-1] if edits else None
             if not open_:
                 aid = f"A-{stat['day']}"

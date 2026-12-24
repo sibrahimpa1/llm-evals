@@ -77,7 +77,7 @@ class Sessions:
 
     def user_for_cookie(self, cookie):
         body, _, sig = (cookie or "").rpartition(".")
-        if not body or not hmac.compare_digest(self._sign(body), sig):
+        if not body or not hmac.compare_digest(self._sign(body).encode(), sig.encode()):
             return None
         user, _, until = body.rpartition(".")
         return user if until.isdigit() and int(until) > self.clock() else None

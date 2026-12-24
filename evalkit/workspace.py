@@ -7,6 +7,7 @@ through both."""
 from __future__ import annotations
 
 import copy
+import math
 from typing import Dict, List
 
 from .platform.audit import Audit
@@ -69,13 +70,15 @@ class Workspace:
         self._variant(st, candidate)
         self._variant(st, baseline)
         trusted = calibration(self.b, st["labels"], st["threshold"])["trusted"]
-        return gate(self.b, baseline, candidate, st["policy"], st["routes"], st["threshold"], trusted)
+        return gate(self.b, baseline, candidate, st["policy"], st["routes"], st["threshold"], trusted, self.cases(st)[len(self.b["cases"]):])
 
     @staticmethod
     def evidence(res: dict, st: dict) -> str:
         """What an override was given for. When any part changes, the override no longer covers it."""
         route = ",".join(f"{k}:{v}" for k, v in sorted(st["routes"].get(res["candidate"], {}).items()))
-        return "|".join([res["baseline"], res["candidate"], route, str(st["policy"]["version"]), ",".join(blockers(res))])
+        by_id = {c["id"]: c for c in res["checks"]}
+        found = ",".join(f"{k}:{math.floor(by_id[k]['value'] * 1000 + 0.5)}:{len(by_id[k]['cases'])}" for k in blockers(res))
+        return "|".join([res["baseline"], res["candidate"], route, str(st["policy"]["version"]), found])
 
     def decision(self, candidate: str, st: dict = None) -> dict:
         st = st or self.state()
@@ -179,7 +182,7 @@ class Workspace:
 
     def _threshold_set(self, st, user, a):
         t, old = a.get("value"), st["threshold"]
-        if isinstance(t, bool) or t not in (2, 3, 4, 5):
+        if not isinstance(t, int) or isinstance(t, bool) or t not in (2, 3, 4, 5):
             raise ValueError("the pass line must be 2, 3, 4 or 5")
         st["threshold"] = t
         return "judge", {"from": old, "to": t}
@@ -213,10 +216,13 @@ class Workspace:
             to = f"g{st['next']}"
             st["next"] += 1
         elif to is not None:
-            self._group(st, to)
+            if self._group(st, to) in st["groups"]:
+                raise ValueError("this group was dismissed: reopen it first")
         for i in ids:
             st["moves"][i] = to
-        return to or "loose", {"count": len(ids)}
+        if any(d["status"] == "review" and not self.members(st, d["group"]) for d in st["drafts"]):
+            raise ValueError("a case from this group is waiting for review")
+        return to or "loose", {"count": len(set(ids))}
 
     def _case_draft(self, st, user, a):
         gid = self._group(st, a.get("group"))
@@ -232,14 +238,18 @@ class Workspace:
                 "must_include": phrases(a.get("must_include"), "must include"), "must_not_include": phrases(a.get("must_not_include"), "must not include"),
                 "expect_escalate": a.get("expect_escalate") is True}
         reference = text(a.get("reference"), "reference", 600)
-        rows = [r for r in self.b["production"] if r["id"] in self.members(st, gid)]
+        self._proves(st, gid, case, reference)
+        st["next"] += 1
+        st["drafts"].append({"id": cid, "group": gid, "case": case, "reference": reference, "status": "review", "by": user, "at": self.s.clock(), "decided_by": None, "note": None})
+        return cid, {"group": gid}
+
+    def _proves(self, st, gid, case, reference):
+        mine = set(self.members(st, gid))
+        rows = [r for r in self.b["production"] if r["id"] in mine]
         bad = [c["id"] for c in check_draft(self.b, {**case, "reference": reference}, rows, self.cases(st)) if not c["ok"]]
         if bad:
             raise ValueError({"reference": "the reference answer fails its own case", "catches": "the case does not catch this failure",
                               "new": "an eval case already asks this"}[bad[0]])
-        st["next"] += 1
-        st["drafts"].append({"id": cid, "group": gid, "case": case, "reference": reference, "status": "review", "by": user, "at": self.s.clock(), "decided_by": None, "note": None})
-        return cid, {"group": gid}
 
     def _review(self, st, a):
         d = self._find(st["drafts"], a.get("id"))
@@ -251,6 +261,7 @@ class Workspace:
         d = self._review(st, a)
         if d["by"] == user:
             raise Forbidden("someone else has to review your case")
+        self._proves(st, d["group"], d["case"], d["reference"])  # the group or the set may have changed since
         d.update(status="accepted", decided_by=user)
         return d["id"], {"group": d["group"]}
 
@@ -273,8 +284,11 @@ class Workspace:
         return rid, {"map": st["routes"][rid]}
 
     def _route_delete(self, st, user, a):
-        if not isinstance(a.get("id"), str) or st["routes"].pop(a["id"], None) is None:
+        if not isinstance(a.get("id"), str) or a["id"] not in st["routes"]:
             raise KeyError(a.get("id"))
+        if any(o["candidate"] == a["id"] and (o["status"] == "requested" or o["status"] == "active" and o["until"] > self.s.clock()) for o in st["overrides"]):
+            raise ValueError("this route has an open override: close it first")
+        del st["routes"][a["id"]]
         return a["id"], {}
 
 

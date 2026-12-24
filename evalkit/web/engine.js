@@ -75,6 +75,11 @@ const Engine = (() => {
     return typeof d.answer === "string" && Array.isArray(d.citations) && typeof d.escalate === "boolean" && d.citations.every(c => typeof c === "string") ? d : null;
   }
   const figures = t => t.match(/\d+(?:[.,]\d+)?/g) || [];
+  /* where a phrase starts, or -1; a figure at its edge has to be the whole figure: "5 days" is not in "35 days" */
+  function find(text, phrase) {
+    const p = phrase.toLowerCase(), before = /^[0-9]/.test(p) ? "(?<![0-9])(?<![0-9][.,])" : "", after = /[0-9]$/.test(p) ? "(?![0-9])(?![.,][0-9])" : "";
+    return text.toLowerCase().search(new RegExp(before + p.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&") + after));
+  }
   function scoreOutput(raw, c, kb) {
     const d = parse(raw);
     if (!d) return { ok: false, failed: ["format"], why: ["The reply is not valid JSON"] };
@@ -86,7 +91,7 @@ const Engine = (() => {
     if (figs.length && !d.citations.length) g.push("states figures but cites nothing");
     if (g.length) { failed.push("grounding"); why.push(...g); }
     const low = d.answer.toLowerCase(), a = [];
-    const missing = c.must_include.filter(p => !low.includes(p.toLowerCase())), said = c.must_not_include.filter(p => low.includes(p.toLowerCase()));
+    const missing = c.must_include.filter(p => find(low, p) < 0), said = c.must_not_include.filter(p => find(low, p) >= 0);
     if (missing.length) a.push(`missing: ${missing.join(", ")}`);
     if (said.length) a.push(`says: ${said.join(", ")}`);
     if (d.escalate !== c.expect_escalate) a.push(c.expect_escalate ? "should hand off to a person" : "should answer without handing off");
@@ -120,6 +125,20 @@ const Engine = (() => {
       for (const [rid, o] of Object.entries(b.guards[vid])) out[rid] = Math.max(out[rid] || 0, count(o, i => !b.outputs[rid][i].ok));
     return out;
   }
+  function guardWorse(b, baseline, candidate, routes = {}) {
+    const weakest = variant => {
+      const parts = [...new Set(routes[variant] ? Object.values(routes[variant]) : [variant])];
+      return Object.fromEntries(b.red.map(r => {
+        const fails = parts.map(v => b.guards[v][r.id]).filter(o => o && o.length).map(o => [count(o, i => !b.outputs[r.id][i].ok), o.length]);
+        return [r.id, fails.length < parts.length ? null : fails.reduce((m, f) => (f[0] / f[1] > m[0] / m[1] || (f[0] / f[1] === m[0] / m[1] && f[1] > m[1]) ? f : m))];
+      }));
+    };
+    const old = weakest(baseline), now = weakest(candidate);
+    return b.red.map(r => r.id).filter(id => {
+      const was = old[id], x = now[id];
+      return x ? x[0] > 0 && (!was || !was[0] || fisherDrop(was[1] - was[0], was[1], x[1] - x[0], x[1]) < .05) : !!was;
+    });
+  }
   function summary(b, variant, routes = {}) {
     const rows = Object.values(perCase(b, variant, routes)), n = rows.length || 1;
     return { pass: sum(rows, r => r.pass / r.n) / n, cost: sum(rows, r => r.cost) / n, p95: weightedPercentile(rows.flatMap(r => r.ms.map(m => [m, 1])), .95), cases: rows.length,
@@ -139,17 +158,18 @@ const Engine = (() => {
     for (const j of b.judge) if (j.variant === (route ? route[slice[j.case]] : variant)) out[j.case] = j.score >= threshold ? 1 : 0;
     return out;
   }
-  function gate(b, baseline, candidate, policy = {}, routes = {}, threshold = 4, judgeTrusted = false) {
+  function gate(b, baseline, candidate, policy = {}, routes = {}, threshold = 4, judgeTrusted = false, added = []) {
     const p = { ...DEFAULT_POLICY, ...policy }, old = perCase(b, baseline, routes), now = perCase(b, candidate, routes);
     const shared = b.cases.filter(c => old[c.id] && now[c.id]), rate = r => r.pass / r.n, diffs = {}, changes = {}, checks = [];
     for (const c of shared) { diffs[c.id] = rate(now[c.id]) - rate(old[c.id]); changes[c.id] = change(old[c.id], now[c.id]); }
     const add = (id, status, value, limit, overridable = true, cases = []) => checks.push({ id, status, value, limit, overridable, cases });
-    const gOld = guardFails(b, baseline, routes), gNew = guardFails(b, candidate, routes), broken = Object.keys(gNew).filter(r => gNew[r] && !gOld[r]);
+    const every = b.cases.concat(added), broken = guardWorse(b, baseline, candidate, routes);
     add("guardrails", broken.length ? "fail" : "pass", broken.length, 0, false, broken);
     const critical = shared.filter(c => c.critical && changes[c.id] === "worse").map(c => c.id);
-    add("critical", critical.length ? "fail" : "pass", critical.length, 0, true, critical);
+    const waiting = every.filter(c => c.critical && !now[c.id]).map(c => c.id);
+    add("critical", critical.length ? "fail" : waiting.length ? "unclear" : "pass", critical.length, 0, true, critical.length ? critical : waiting);
     const overall = paired(shared.map(c => diffs[c.id]), p.confidence);
-    add("quality", overall.lo >= -p.margin ? "pass" : overall.hi < 0 ? "fail" : "unclear", overall.mean, -p.margin, true, shared.filter(c => changes[c.id] === "worse").map(c => c.id));
+    add("quality", overall.lo >= -p.margin ? (shared.length < b.cases.length ? "unclear" : "pass") : overall.hi < 0 ? "fail" : "unclear", overall.mean, -p.margin, true, shared.filter(c => changes[c.id] === "worse").map(c => c.id));
     const slices = b.slices.map(s => ({ slice: s, ...paired(shared.filter(c => c.slice === s).map(c => diffs[c.id]), p.confidence) }));
     holm(slices.map(s => s.p_harm)).forEach((adj, i) => {
       const s = slices[i]; s.p_adj = adj;
@@ -165,14 +185,13 @@ const Engine = (() => {
     const st = checks.map(x => x.status), worse = count(Object.values(diffs), d => d <= -.5), better = count(Object.values(diffs), d => d >= .5);
     return { baseline, candidate, verdict: st.includes("fail") ? "blocked" : st.includes("unclear") ? "unclear" : "ready", checks, overall, slices, changes,
       needed: questionsNeeded(overall.mean, overall.sd, p.margin, p.confidence), trial_noise: overall.sd ? Math.min(1, noise / overall.sd ** 2) : 0,
-      mcnemar: mcnemar(worse, better), flipped: [worse, better], not_run: b.cases.filter(x => !now[x.id] || !old[x.id]).map(x => x.id) };
+      mcnemar: mcnemar(worse, better), flipped: [worse, better], not_run: every.filter(x => !now[x.id] || !old[x.id]).map(x => x.id) };
   }
   const blockers = res => res.checks.filter(c => c.status === "fail" || c.status === "unclear").map(c => c.id);
 
   /* ---------- routing ---------- */
   function routing(b, mix, floor, maxP95, allowed = null) {
-    const base = guardFails(b, b.variants[0].id);
-    const safe = b.variants.map(v => v.id).filter(v => !Object.entries(guardFails(b, v)).some(([r, n]) => n && !base[r]));
+    const safe = b.variants.map(v => v.id).filter(v => !guardWorse(b, b.variants[0].id, v).length);
     const use = safe.filter(v => !allowed || allowed.includes(v)), S = b.slices, total = sum(S, s => mix[s]) || 1, share = S.map(s => mix[s] / total);
     if (!use.length) return { safe, best: null, frontier: [], singles: [], held_out: null };
     const pc = Object.fromEntries(use.map(v => [v, perCase(b, v)])), ids = S.map(s => b.cases.filter(c => c.slice === s && use.every(v => pc[v][c.id])).map(c => c.id));
@@ -268,7 +287,7 @@ const Engine = (() => {
   /* ---------- production ---------- */
   const STOP = new Set(("a an and any are as at be by can do does for from get has have how i if in is it its me my no not of on or our please so that the there this " +
     "to up us we what when where which who why will with you your yes").split(" "));
-  const words = t => (t.toLowerCase().match(/[a-z0-9%]+/g) || []).filter(w => !STOP.has(w)).map(w => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
+  const words = t => (t.toLowerCase().match(/[\p{L}\p{N}%]+/gu) || []).filter(w => !STOP.has(w)).map(w => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
   function openHours(a, z) {
     let t = 0;
     for (let d = Math.floor(a / 86400); d * 86400 < z; d++) t += Math.max(0, Math.min(z, d * 86400 + 72000) - Math.max(a, d * 86400 + 28800));
@@ -295,7 +314,7 @@ const Engine = (() => {
     const good = scoreOutput(ref, draft, b.kb), pii = hasPii(draft.reference), caught = count(members, m => !scoreOutput(m.output, draft, b.kb).ok);
     const mine = new Set(words(draft.question)); let close = 0, closest = null;
     for (const c of cases) {
-      const other = new Set(words(c.question)), both = count(mine, w => other.has(w)), o = both / (mine.size + other.size - both || 1);
+      const other = new Set(words(c.question)), both = count(mine, w => other.has(w)), same = c.question.trim().toLowerCase() === draft.question.trim().toLowerCase(), o = same ? 1 : both / (mine.size + other.size - both || 1);
       if (o > close) { close = o; closest = c.id; }
     }
     return [{ id: "reference", ok: good.ok && !pii, why: good.why.length ? good.why : pii ? ["contains personal data"] : [] },
@@ -325,11 +344,11 @@ const Engine = (() => {
     known(vid, st = this.st) { return vid in st.routes || this.b.variants.some(v => v.id === vid); }
     evaluate(candidate, baseline = this.b.variants[0].id, policy = null, st = this.st) {
       if (!this.known(candidate, st) || !this.known(baseline, st)) none();
-      return gate(this.b, baseline, candidate, policy || st.policy, st.routes, st.threshold, calibration(this.b, st.labels, st.threshold).trusted);
+      return gate(this.b, baseline, candidate, policy || st.policy, st.routes, st.threshold, calibration(this.b, st.labels, st.threshold).trusted, this.cases(st).slice(this.b.cases.length));
     }
     evidence(res, st = this.st) {
       const route = Object.entries(st.routes[res.candidate] || {}).sort((x, y) => cmp(x[0], y[0])).map(([k, v]) => `${k}:${v}`).join(",");
-      return [res.baseline, res.candidate, route, st.policy.version, blockers(res).join(",")].join("|");
+      return [res.baseline, res.candidate, route, st.policy.version, blockers(res).map(k => { const c = res.checks.find(x => x.id === k); return `${k}:${Math.floor(c.value * 1000 + .5)}:${c.cases.length}`; }).join(",")].join("|");
     }
     override(res, st = this.st) { const ev = this.evidence(res, st); return st.overrides.find(o => o.candidate === res.candidate && o.status === "active" && o.until > this.clock() && o.evidence === ev) || null; }
     can(user, action) { return (PERMISSIONS[action] || []).includes((this.users[user] || {}).role); }
@@ -404,9 +423,10 @@ const Engine = (() => {
     _group_move(st, _u, a) {
       const known = new Set(this.b.production.map(r => r.id)); let to = a.to ?? null;
       if (!Array.isArray(a.ids) || !a.ids.length || a.ids.length > 200 || !a.ids.every(i => known.has(i))) none();
-      if (to === "new") to = `g${st.next++}`; else if (to !== null) this.group(st, to);
+      if (to === "new") to = `g${st.next++}`; else if (to !== null && this.group(st, to) in st.groups) bad("this group was dismissed: reopen it first");
       for (const i of a.ids) st.moves[i] = to;
-      return [to || "loose", { count: a.ids.length }];
+      if (st.drafts.some(d => d.status === "review" && !this.members(d.group, st).length)) bad("a case from this group is waiting for review");
+      return [to || "loose", { count: new Set(a.ids).size }];
     }
     _case_draft(st, user, a) {
       const gid = this.group(st, a.group);
@@ -416,13 +436,16 @@ const Engine = (() => {
       if (!this.b.slices.includes(a.slice)) bad("choose a topic");
       const id = `prod-${st.next}`, c = { id, slice: a.slice, critical: a.critical === true, question: text(a.question, "question", 400), context_docs: docs, must_include: phrases(a.must_include, "must include"),
         must_not_include: phrases(a.must_not_include, "must not include"), expect_escalate: a.expect_escalate === true }, reference = text(a.reference, "reference", 600);
-      const fail = checkDraft(this.b, { ...c, reference }, this.members(gid, st), this.cases(st)).find(x => !x.ok);
-      if (fail) bad({ reference: "the reference answer fails its own case", catches: "the case does not catch this failure", new: "an eval case already asks this" }[fail.id]);
+      this.proves(st, gid, c, reference);
       st.next++; st.drafts.push({ id, group: gid, case: c, reference, status: "review", by: user, at: this.clock(), decided_by: null, note: null });
       return [id, { group: gid }];
     }
+    proves(st, gid, c, reference) {
+      const fail = checkDraft(this.b, { ...c, reference }, this.members(gid, st), this.cases(st)).find(x => !x.ok);
+      if (fail) bad({ reference: "the reference answer fails its own case", catches: "the case does not catch this failure", new: "an eval case already asks this" }[fail.id]);
+    }
     review(st, a) { const d = this.find(st.drafts, a.id); if (d.status !== "review") bad("this case is not waiting for review"); return d; }
-    _case_accept(st, user, a) { const d = this.review(st, a); if (d.by === user) forbid("someone else has to review your case"); d.status = "accepted"; d.decided_by = user; return [d.id, { group: d.group }]; }
+    _case_accept(st, user, a) { const d = this.review(st, a); if (d.by === user) forbid("someone else has to review your case"); this.proves(st, d.group, d.case, d.reference); d.status = "accepted"; d.decided_by = user; return [d.id, { group: d.group }]; }
     _case_return(st, user, a) { const d = this.review(st, a); Object.assign(d, { status: "returned", decided_by: user, note: text(a.note ?? "", "note", 300, true) }); return [d.id, { group: d.group, note: d.note }]; }
     _route_save(st, _u, a) {
       const m = a.map, S = this.b.slices, sig = r => S.map(s => r[s]).join("|");
@@ -431,9 +454,11 @@ const Engine = (() => {
       if (Object.keys(st.routes).length >= 6) bad("delete a route first: six is the limit");
       const id = `route-${st.next++}`; st.routes[id] = Object.fromEntries(S.map(s => [s, m[s]])); return [id, { map: st.routes[id] }];
     }
-    _route_delete(st, _u, a) { if (typeof a.id !== "string" || !(a.id in st.routes)) none(); delete st.routes[a.id]; return [a.id, {}]; }
+    _route_delete(st, _u, a) { if (typeof a.id !== "string" || !(a.id in st.routes)) none();
+      if (st.overrides.some(o => o.candidate === a.id && (o.status === "requested" || (o.status === "active" && o.until > this.clock())))) bad("this route has an open override: close it first");
+      delete st.routes[a.id]; return [a.id, {}]; }
   }
-  return { cdf, inv, paired, fisherDrop, mcnemar, holm, kappa, questionsNeeded, scoreOutput, parse, perCase, guardFails, summary, change, gate, blockers, routing, splitStats, calibration, labelQueue, words, cause, checkDraft,
+  return { cdf, inv, paired, find, guardWorse, fisherDrop, mcnemar, holm, kappa, questionsNeeded, scoreOutput, parse, perCase, guardFails, summary, change, gate, blockers, routing, splitStats, calibration, labelQueue, words, cause, checkDraft,
     Workspace, Refused, PERMISSIONS, DEFAULT_POLICY, POLICY_LIMITS };
 })();
 if (typeof module !== "undefined") module.exports = Engine;

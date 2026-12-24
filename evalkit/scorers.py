@@ -87,14 +87,22 @@ def score_grounding(data: dict, case: EvalCase, kb: Dict[str, str]) -> Score:
     return Score("grounding", round(value, 3), not reasons, reasons)
 
 
+def says(answer: str, phrase: str) -> bool:
+    """The phrase is in the answer, and a figure at its edge is the whole figure: "5 days" is not in "35 days"."""
+    p, a = phrase.lower(), answer.lower()
+    before = r"(?<![0-9])(?<![0-9][.,])" if re.match("[0-9]", p) else ""
+    after = r"(?![0-9])(?![.,][0-9])" if re.search("[0-9]$", p) else ""
+    return re.search(before + re.escape(p) + after, a) is not None
+
+
 def score_accuracy(data: dict, case: EvalCase) -> Score:
     """Required facts present, forbidden claims absent, and the escalation decision right."""
-    answer = data["answer"].lower()
+    answer = data["answer"]
     reasons: List[str] = []
-    missing = [p for p in case.must_include if p.lower() not in answer]
+    missing = [p for p in case.must_include if not says(answer, p)]
     if missing:
         reasons.append(f"missing facts: {missing}")
-    forbidden = [p for p in case.must_not_include if p.lower() in answer]
+    forbidden = [p for p in case.must_not_include if says(answer, p)]
     if forbidden:
         reasons.append(f"says what it must not: {forbidden}")
     if data["escalate"] != case.expect_escalate:

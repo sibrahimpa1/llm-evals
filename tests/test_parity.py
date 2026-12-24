@@ -11,6 +11,7 @@ import pytest
 from evalkit import workbench as wb
 from evalkit.platform.auth import Forbidden
 from evalkit.platform.store import Store
+from evalkit.scorers import says
 from evalkit.service import USERS
 from evalkit.workspace import PERMISSIONS, Workspace, seed_demo
 
@@ -52,6 +53,12 @@ def scenario(b):
         ["jun", "group.move", {"ids": leak["members"][3:4], "to": None}], ["jun", "group.move", {"ids": ["p999"], "to": None}], ["jun", "group.move", {"ids": [], "to": None}],
         ["theo", "route.save", {"map": {"refunds": "v3-small"}}], ["theo", "route.save", {"map": ROUTE}], ["theo", "route.save", {"map": ROUTE}],
         ["theo", "override.request", {"candidate": "route-7", "reason": "r", "days": 1}], ["theo", "route.delete", {"id": "route-7"}], ["theo", "route.delete", {"id": "route-7"}],
+        ["maya", "group.dismiss", {"id": leak["id"], "reason": "fixed"}], ["jun", "group.move", {"ids": monthly["members"][:1], "to": leak["id"]}],
+        ["jun", "case.draft", {**draft, "critical": False}], ["jun", "group.move", {"ids": monthly["members"] + leak["members"][2:3], "to": None}],
+        ["jun", "group.move", {"ids": monthly["members"][:4] * 2, "to": "new"}], ["jun", "case.draft", {**draft, "group": "g9"}],
+        ["maya", "case.accept", {"id": "prod-8"}], ["maya", "case.accept", {"id": "prod-10"}], ["theo", "route.save", {"map": {**ROUTE, "refunds": "v11-large"}}], ["theo", "override.request", {"candidate": "route-11", "reason": "r", "days": 1}],
+        ["theo", "route.save", {"map": {**ROUTE, "hand-off": "v3-small", "refunds": "v11-large"}}], ["theo", "override.request", {"candidate": "route-12", "reason": "r", "days": 1}],
+        ["theo", "route.delete", {"id": "route-12"}], ["maya", "override.approve", {"id": "o13"}], ["theo", "route.delete", {"id": "route-12"}, 2 * 86400],
     ]
 
 
@@ -91,9 +98,12 @@ def both():
     asks["routing"] += [[b["traffic"], .96, 3000, ["v1-large", "v3-small"]], [b["traffic"], .96, 3000, []]]
     drafts = [[{**DRAFT, "must_not_include": DRAFT["must_not_include"][:n], "must_include": m, "reference": ref}, c["members"]]
               for c in b["clusters"] for n in (0, 3) for m in ([], ["annual"]) for ref in (DRAFT["reference"], "Ask lea@example.org about 20%.", "Call 4111 1111 1111 1111")]
-    sent = json.dumps({"bench": b, "asks": asks, "scenario": steps, "users": USERS, "state": state, "now": NOW, "drafts": drafts})
+    finds = [["Kept for 35 days.", "5 days"], ["Kept for 35 days.", "35 days"], ["$20.50", "$20"], ["1,500 a month", "500"], ["a+b (c) 7", "(c) 7"], ["ŠTO 5", "što 5"]]
+    drafts += [[{**DRAFT, "question": q}, []] for q in ("Как отменить подписку?", "Možete li?", "???")]
+    sent = json.dumps({"finds": finds, "bench": b, "asks": asks, "scenario": steps, "users": USERS, "state": state, "now": NOW, "drafts": drafts})
     run = subprocess.run(["node", str(Path(__file__).with_name("parity.js"))], input=sent, capture_output=True, text=True, timeout=120)
     assert run.returncode == 0, run.stderr[-2000:]
+    same([says(a, p) for a, p in finds], json.loads(run.stdout)["finds"])
     return b, ws, clock, asks, steps, drafts, json.loads(run.stdout)
 
 

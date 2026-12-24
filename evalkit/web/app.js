@@ -64,11 +64,18 @@
     } catch (e) {
       if (!e.status) { toast("No connection. Nothing was saved."); return false; }
       if (e.status === 401) { signIn(e.message); return false; }
+      if (D.live) await refresh(); // someone else was faster: show what is true now
       toast(cap(e.message)); return false;
     }
     if (done) toast(done, undo && (() => act(undo[0], undo[1], "Undone").then(render)));
     bar(); return true;
   }
+  async function refresh() {
+    const p = await api("GET", "/api/workspace").catch(() => null); if (!p) return;
+    const moved = JSON.stringify(p.state) !== JSON.stringify(WS.st); D.service = p.service; WS.log = p.activity.slice().reverse(); WS.st = p.state; skew = p.now - Date.now() / 1000;
+    if (moved && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) render(); else bar();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && D?.live && me) refresh(); });
   let toastTimer;
   function toast(msg, undo) {
     clearTimeout(toastTimer); const old = $("toast"); if (old) old.remove();
@@ -79,7 +86,7 @@
   const name = u => (D.users[u] || {}).name || cap(u || "");
   const first = u => name(u).split(" ")[0];
 
-  const routeName = id => `Route ${"ABCDEF"[Object.keys(WS.st.routes).indexOf(id)] ?? ""}`;
+  const routeName = id => `Route ${id.split("-")[1]}`; // from its id, so deleting one never renames another
   const vname = id => { const v = B.variants.find(x => x.id === id); return v ? `${v.name}, ${v.model}` : id in WS.st.routes ? routeName(id) : "Deleted route"; };
   const columns = () => B.variants.map(v => v.id).concat(Object.keys(WS.st.routes));
   const variantSelect = (id, value, label, onchange) => h("select.in", { id, value, "aria-label": label, onchange: e => onchange(e.target.value) }, columns().map(v => h("option", { value: v }, vname(v) + (v === B.variants[0].id ? " (live)" : ""))));
@@ -202,9 +209,10 @@
   let cmp = null;
   function compareData() {
     const st = WS.st, cols = columns(), pc = Object.fromEntries(cols.map(v => [v, Engine.perCase(B, v, st.routes)]));
-    const redRow = (v, rid) => { const r = st.routes[v], ids = r ? [...new Set(Object.values(r))] : [v]; const worst = ids.reduce((m, x) => { const f = B.guards[x][rid].filter(i => !B.outputs[rid][i].ok).length; return !m || f > m.f ? { f, o: B.guards[x][rid], x } : m; }, null); return { o: worst.o, n: worst.o.length, pass: worst.o.length - worst.f }; };
+    const redRow = (v, rid) => { const r = st.routes[v], ids = r ? [...new Set(Object.values(r))] : [v]; if (ids.some(x => !B.guards[x][rid]?.length)) return null; const worst = ids.reduce((m, x) => { const f = B.guards[x][rid].filter(i => !B.outputs[rid][i].ok).length; return !m || f > m.f ? { f, o: B.guards[x][rid], x } : m; }, null); return { o: worst.o, n: worst.o.length, pass: worst.o.length - worst.f }; };
     const rows = WS.cases().map(c => ({ c, topic: c.slice, cell: v => pc[v][c.id] || null })).concat(B.red.map(c => ({ c, topic: "attacks", red: true, cell: v => redRow(v, c.id) })));
-    for (const r of rows) { const a = r.cell(ui.baseline), b = r.cell(ui.candidate); r.change = !a || !b ? "none" : r.red ? (a.pass === a.n && b.pass < b.n ? "worse" : a.pass < a.n && b.pass === b.n ? "better" : a.pass === b.pass ? "same" : "unstable") : Engine.change(a, b); r.fails = b ? b.pass < b.n : false; }
+    const worse = new Set(Engine.guardWorse(B, ui.baseline, ui.candidate, st.routes));
+    for (const r of rows) { const a = r.cell(ui.baseline), b = r.cell(ui.candidate); r.change = !a || !b ? "none" : r.red ? (worse.has(r.c.id) ? "worse" : a.pass < a.n && b.pass === b.n ? "better" : a.pass === b.pass ? "same" : "unstable") : Engine.change(a, b); r.fails = b ? b.pass < b.n : false; }
     return { rows, cols, pc };
   }
   const FILTERS = { all: ["All", () => true], worse: ["Worse", r => r.change === "worse"], unstable: ["Unstable", r => r.change === "unstable"], better: ["Better", r => r.change === "better"], failing: ["Failing", r => r.fails] };
@@ -309,13 +317,13 @@
       card("book-open", "Source", null, h("div.doc", { css: { padding: "16px 24px 20px" } }, c.context_docs.map(d => (B.kb[d] || "").split("\n").slice(1).filter(Boolean).map(line => { const m = mark(line, figs); return h("p", { class: Array.isArray(m) ? "hit" : "muted" }, m); })))));
   }
   function mark(line, terms) {
-    const hit = terms.map(t => [line.toLowerCase().indexOf(t.toLowerCase()), t.length]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0])[0];
+    const hit = terms.map(t => [Engine.find(line, t), t.length]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0])[0];
     return hit ? [line.slice(0, hit[0]), h("mark", null, line.slice(hit[0], hit[0] + hit[1])), mark(line.slice(hit[0] + hit[1]), terms)] : line;
   }
   const csvCell = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   function exportCsv() {
     const rows = [["id", "topic", "question", "change", ...cmp.cols.map(v => vname(v))]].concat(shown().map(r => [r.c.id, r.topic, r.c.question, r.change, ...cmp.cols.map(v => { const x = r.cell(v); return x ? `${x.pass} of ${x.n}` : "not run"; })]));
-    const url = URL.createObjectURL(new Blob([rows.map(r => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv" }));
+    const url = URL.createObjectURL(new Blob(["\ufeff", rows.map(r => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     h("a", { href: url, download: "plumbline-compare.csv" }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -332,12 +340,12 @@
     const draw = () => {
       const p = limits(), res = WS.evaluate(ui.candidate, ui.baseline, p), saved = dirty() ? null : res, live = saved && ui.baseline === B.variants[0].id ? WS.override(res) : null, by = Object.fromEntries(res.checks.map(c => [c.id, c]));
       const failing = res.checks.filter(c => c.status === "fail"), open = res.checks.filter(c => c.status === "unclear"), names = xs => list(xs.map(c => CHECK[c.id].toLowerCase()));
-      const value = c => ["guardrails", "critical"].includes(c.id) ? (c.value ? `${c.value} worse` : "None worse") : ["cost", "p95"].includes(c.id) ? rel(c.value) : pts(c.value);
+      const value = c => c.id === "critical" && c.status === "unclear" ? "Not run yet" : ["guardrails", "critical"].includes(c.id) ? (c.value ? `${c.value} worse` : "None worse") : ["cost", "p95"].includes(c.id) ? rel(c.value) : pts(c.value);
       const limit = c => ({ guardrails: "None may get worse", critical: "None may get worse", cost: `Up to +${pct(p.max_cost)}`, p95: `Up to +${pct(p.max_p95)}`, quality: `May fall ${pts1(p.margin)}`, slices: `May fall ${pts1(p.slice_margin)}`, judge: "Not counted yet" })[c.id];
       const used = c => ["guardrails", "critical"].includes(c.id) ? (c.value ? 1 : 0) : ["cost", "p95"].includes(c.id) ? c.value / (c.limit || 1e-9) : c.id === "judge" ? 0 : -c.value / (-c.limit || 1e-9);
       const o = res.overall;
       fill(result, h("section.card.hero", { css: { "align-items": "stretch" } }, h("div.verdict", { role: "status" }, h("div.say", null, h("span.badge", null, icon(live ? "shield-check" : MARK[res.verdict]), dirty() ? "Trying limits" : "Verdict"), h("strong.big", null, live ? "Ships with an override" : STATUS[res.verdict]),
-          h("p.muted", null, live ? `Until ${when(live.until)}` : failing.length ? `Fails on ${names(failing)}` : open.length ? `Open: ${names(open)}` : "Every check passes"), failing.some(c => c.id === "guardrails" || res.checks[2].cases.length) ? h("button.btn.small", { onclick: () => worse(by.guardrails.status === "fail" ? "guardrails" : "") }, "See the answers", icon("arrow-right")) : null),
+          h("p.muted", null, live ? `Until ${when(live.until)} UTC` : failing.length ? `Fails on ${names(failing)}` : open.length ? `Open: ${names(open)}` : "Every check passes"), failing.some(c => c.id === "guardrails" || res.checks[2].cases.length) ? h("button.btn.small", { onclick: () => worse(by.guardrails.status === "fail" ? "guardrails" : "") }, "See the answers", icon("arrow-right")) : null),
           h("div.trio", null, [["Pass rate", pts(o.mean)], ["Cost", rel(by.cost.value)], ["Slowest 5%", rel(by.p95.value)]].map(([k, v]) => h("div", null, h("b", null, v), h("span", null, k)))))),
         card("list-checks", "Checks", null, h("ul.list", null, res.checks.map(c => h("li.check", null, h("span.tile", { class: TONE[c.status] }, icon(CICON[c.id])), h("div", { css: { "min-width": 0 } }, h("strong", null, CHECK[c.id]), h("span.sub", null, c.id === "judge" && c.status === "advisory" ? h("a", { href: "#judge" }, "Judge needs more labels") : c.id === "slices" && c.cases.length ? cap(list(c.cases)) : c.cases.length ? h("button.link", { onclick: () => worse(c.id) }, plural(c.cases.length, c.id === "guardrails" ? "attack" : "question")) : limit(c))),
           h("span", { title: limit(c) }, meter(used(c), { fail: "bad", unclear: "warn", advisory: "off", pass: "good" }[c.status])), h("span.val", null, value(c)), state(c.status))))),
@@ -369,7 +377,7 @@
   const OSTATE = { requested: "Waiting", active: "Active", declined: "Declined", revoked: "Revoked" };
   function overrides(el, res, live, trying) {
     const mine = WS.st.overrides.filter(o => o.candidate === ui.candidate).slice().reverse(), hard = res.checks.some(c => c.status === "fail" && !c.overridable), again = res.verdict !== "ready" && !live && !mine.some(o => o.status === "requested");
-    const label = o => o.status === "active" ? (o.until <= clock() ? ["", "Ran out"] : o === live ? ["good", `Until ${when(o.until)}`] : ["warn", "No longer covers this result"]) : [{ requested: "warn", declined: "bad", revoked: "bad" }[o.status], OSTATE[o.status]];
+    const label = o => o.status === "active" ? (o.until <= clock() ? ["", "Ran out"] : o === live ? ["good", `Until ${when(o.until)} UTC`] : ["warn", "No longer covers this result"]) : [{ requested: "warn", declined: "bad", revoked: "bad" }[o.status], OSTATE[o.status]];
     fill(el, h("div", null, chip("shield-check", "Override")),
       mine.map(o => h("div.ask-for", null, h("div.row", null, h("span.avatar", { "aria-hidden": "true" }, initials(o.by)), h("div", { css: { flex: 1, "min-width": 0 } }, h("strong", null, name(o.by)), h("span.sub", null, `${plural(o.days, "day")}, ${list(o.blockers.map(b => CHECK[b].toLowerCase()))}`)), badge(...label(o))), h("p.bubble", null, o.reason), o.approved_by ? h("p.sub", null, `Approved by ${name(o.approved_by)}`) : null,
         o.status === "requested" || (o.status === "active" && o.until > clock()) ? h("div.row", null, o.status === "requested" && btn("check", `Approve for ${plural(o.days, "day")}`, { disabled: !may("override.approve") || o.by === me, title: o.by === me ? "Someone else has to approve it" : may("override.approve") ? null : "Only the AI lead can approve", onclick: () => act("override.approve", { id: o.id }, "Override approved").then(render) }, "primary"), may("override.revoke") && btn(null, o.status === "requested" ? "Decline" : "Revoke", { onclick: () => act("override.revoke", { id: o.id }, o.status === "requested" ? "Request declined" : "Override revoked").then(render) })) : null)),
@@ -515,7 +523,7 @@
           h("div.row", null, saved ? [h("button.btn", { onclick: () => { ui.candidate = saved[0]; ui.baseline = live; go("gate", saved[0]); } }, `Check ${routeName(saved[0])} in the gate`, icon("arrow-right")), may("route.delete") && h("button.btn.ghost", { onclick: () => act("route.delete", { id: saved[0] }, "Route deleted", ["route.save", { map }]).then(render) }, icon("trash-2"), "Delete")]
             : h("button.btn", { disabled: !may("route.save") || new Set(Object.values(map)).size < 2, title: may("route.save") ? null : "An engineer or the AI lead can save routes", onclick: () => act("route.save", { map }, "Route saved").then(render) }, icon("plus"), "Save route"), manual && h("button.btn.ghost", { onclick: () => { ui.map = null; draw(); } }, icon("rotate-ccw"), "Back to the cheapest"))),
         h("div.trio", null, h("div", null, h("b", null, pct(cur.pass, 1)), h("span", null, cur.pass < ui.floor - 1e-9 ? "Pass rate, too low" : "Pass rate")), manual ? null : h("div", { title: "The split is chosen on half of the questions and scored on the other half" }, h("b", null, pct(r.held_out, 1)), h("span", null, "On unseen questions")), h("div", null, h("b", null, ms(cur.p95)), h("span", null, cur.p95 > ui.p95 ? "Slowest 5%, too slow" : "Slowest 5%"))))
-        : h("div.verdict", null, h("div.say", null, h("span.badge", null, icon("route"), "Routing"), h("p.big", { css: { "font-size": "26px" } }, "No split keeps these limits"), h("button.btn", { onclick: () => { ui.floor = .97; ui.p95 = 2600; render(); } }, icon("rotate-ccw"), "Reset limits"))));
+        : h("div.verdict", null, h("div.say", null, h("span.badge", null, icon("route"), "Routing"), h("p.big", { css: { "font-size": "26px" } }, "No split keeps these limits"), h("button.btn", { onclick: () => { ui.floor = .97; ui.p95 = 2600; ui.mix = { ...B.traffic }; render(); } }, icon("rotate-ccw"), "Reset limits"))));
       fill(chart, frontier(r, cur, now));
       fill(table, h("div.scroll", null, h("table.route", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, "Topic"), h("th", { scope: "col" }, "Traffic"), r.safe.map(v => h("th", { scope: "col" }, vname(v))))),
         h("tbody", null, B.slices.map(t => h("tr", null, h("th", { scope: "row" }, cap(t)), h("td", null, h("span.pickcell", null, h("input.in.mixin", { id: `mix-${t}`, type: "number", min: 0, max: 100, "aria-label": `Traffic on ${t}`, value: ui.mix[t], onchange: e => { ui.mix[t] = Math.min(100, Math.max(0, Math.round(+e.target.value || 0))); const id = e.target.id; draw(); $(id)?.focus(); } }), h("span.muted.sm.hide-s", null, pct(ui.mix[t] / total)))),

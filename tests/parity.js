@@ -1,6 +1,6 @@
 // Runs web/engine.js on the input tests/test_parity.py sends and prints what it computes.
 const E = require("../evalkit/web/engine.js");
-const { bench: b, asks, scenario, users, state, now, drafts } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const { bench: b, asks, scenario, users, state, now, drafts, finds } = JSON.parse(require("fs").readFileSync(0, "utf8"));
 let clock = now;
 const ws = new E.Workspace(b, users, state, () => clock), out = {};
 out.scores = b.cases.map(c => b.outputs[c.id].map(o => { const s = E.scoreOutput(o.text, c, b.kb); return [s.ok, s.failed]; }));
@@ -15,4 +15,5 @@ out.steps = scenario.map(([user, action, args, wait]) => {
   clock += wait || 0;
   try { ws.apply(user, action, args); return ["ok", structuredClone(ws.st)]; } catch (e) { if (!e.status) throw e; return [e.status, e.message]; }
 });
+out.finds = finds.map(([a, p]) => E.find(a, p) >= 0);
 console.log(JSON.stringify(out));

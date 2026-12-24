@@ -11,8 +11,8 @@ An evaluation workbench for an AI support assistant: compare prompt and model va
 - **Overview.** Each variant with its score and whether it can ship, wrong answers by day, and the decisions waiting for the person signed in.
 - **Compare.** Two variants side by side, or every variant at once, five sample trials per question. Pick a question to see both answers with their differences marked, why one failed, and the source it should have used.
 - **Gate.** Tells a regression from run-to-run noise, overall and for each topic. When the data can't settle it, the answer is "not enough evidence", with the number of questions that would.
-- **Overrides.** An engineer asks, the AI lead approves, for 1 to 14 days. An override covers one result and stops counting when the limits or the blockers change. A guardrail failure can't be overridden.
-- **Production.** Failures are grouped, dated against deploys and help-center edits, and drafted into an eval case. The case has to catch the failures it came from, and a second person adds it.
+- **Overrides.** An engineer asks, the AI lead approves, for 1 to 14 days. An override covers one result and stops counting when the limits, the blockers or their size change. A guardrail failure can't be overridden, and an attack that was never run counts as one.
+- **Production.** Failures are grouped, dated against deploys and help-center edits, and drafted into an eval case. The case has to catch the failures it came from, and a second person adds it. A critical case holds the gate until it has been run.
 - **Judge.** Compares the LLM judge with human labels, corrects its pass rates for its known errors, and queues the most useful answers to label next. The judge counts in the gate only when agreement is high enough.
 - **Routing.** Finds the cheapest split of topics over variants that keeps a pass rate and a latency limit, and scores it on questions it was not chosen on. A saved route goes through the same gate.
 
