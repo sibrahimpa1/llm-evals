@@ -8,7 +8,7 @@ An evaluation workbench for an AI support assistant: compare prompt and model va
 
 ## What it does
 
-- **Compare.** Every question against every variant, five recorded trials each. Pick a question to see both answers with their differences marked, why one failed, and the source it should have used.
+- **Compare.** Every question against every variant, five sample trials each. Pick a question to see both answers with their differences marked, why one failed, and the source it should have used.
 - **Gate.** Tells a regression from run-to-run noise, overall and for each topic. When the data can't settle it, the answer is "not enough evidence", with the number of questions that would.
 - **Overrides.** An engineer asks, the AI lead approves, for 1 to 14 days. An override covers one result and stops counting when the limits or the blockers change. A guardrail failure can't be overridden.
 - **Production.** Failures are grouped, dated against deploys and help-center edits, and drafted into an eval case. The case has to catch the failures it came from, and a second person adds it.
@@ -35,10 +35,10 @@ python -m evalkit.workbench gate v3-small        # exit 0 ready, 1 blocked, 3 no
 python -m evalkit.workbench route --floor 0.97   # the cheapest split that keeps 97%
 ```
 
-The harness underneath runs offline on recorded replies, or live when the keys in `.env.example` are set:
+The harness underneath runs offline on sample replies, or live when the keys in `.env.example` are set:
 
 ```bash
-python -m evalkit.demo                                       # score two recorded prompts
+python -m evalkit.demo                                       # score two prompts on sample replies
 python -m evalkit.runner replay:prompt_v1 claude openai      # compare, with a run log in SQLite
 python -m evalkit.guardrails replay:prompt_v1                # prompt leaks, injection, personal data, over-refusal
 python -m evalkit.judge                                      # judge against hand labels
@@ -80,7 +80,7 @@ Security and recovery, each covered in `tests/test_hardening.py` or `tests/test_
 
 - All data is synthetic, and `tools/make_workbench.py` rebuilds it byte for byte. The variants, prices and latencies are illustrative, not measurements of real models.
 - In the public demo, decisions stay in the open tab and are gone after a reload. The service keeps them.
-- The workbench reads recorded trials from `data/workbench`. The runner does not write there yet, so new live runs do not show up in Compare by themselves.
+- The workbench reads sample trials from `data/workbench`. The runner does not write there yet, so new live runs do not show up in Compare by themselves.
 - GitHub, Slack and the conversation log have live clients, but only the mocks have been exercised.
 - SQLite and one server process. Several servers would need Postgres.
 
